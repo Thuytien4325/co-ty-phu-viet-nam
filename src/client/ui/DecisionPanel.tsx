@@ -26,6 +26,7 @@ import {
   propertyRent,
   rentCardPayment,
   type Seat,
+  skillCooldownRemaining,
   travelSalary,
 } from "../../shared/engine/index.js";
 import type { RandomnessStatus } from "../../shared/protocol/index.js";
@@ -145,13 +146,17 @@ function cardTargetCopy(
         `Chọn thành phố để nâng một cấp do ${opponent(true)} chi trả.`,
       );
     case "Power Cut":
-      return t(
-        `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,
-        `Choose the opponent’s city that earns no rent for its owner’s next ${CHANCE_AMOUNTS.powerCutLaps} laps.`,
-        state.config.roundPowerCut
-          ? "Chọn thành phố đối thủ để cúp điện tối đa 3 vòng bàn."
-          : `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
-      );
+      return state.config.roundPowerCut
+        ? t(
+            `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} manches ou ${CHANCE_AMOUNTS.powerCutLaps} passages de son propriétaire par le Départ (selon la première échéance).`,
+            `Choose the opponent’s city that earns no rent for ${CHANCE_AMOUNTS.powerCutLaps} rounds or until its owner passes Start ${CHANCE_AMOUNTS.powerCutLaps} times (whichever comes first).`,
+            `Chọn thành phố đối thủ để cúp điện tối đa ${CHANCE_AMOUNTS.powerCutLaps} vòng bàn hoặc đến khi chủ qua Xuất phát ${CHANCE_AMOUNTS.powerCutLaps} lần (tùy điều kiện nào đến trước).`,
+          )
+        : t(
+            `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,
+            `Choose the opponent’s city that earns no rent for its owner’s next ${CHANCE_AMOUNTS.powerCutLaps} laps.`,
+            `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
+          );
     case "Forced Sale":
       return t(
         "Choisissez la propriété adverse à vendre. Son propriétaire est remboursé ; un hôtel perd seulement un niveau.",
@@ -1730,16 +1735,48 @@ export default function DecisionPanel({
               )}
             {pending?.kind === "roll" &&
               active &&
-              actions.some((a) => a.type === "UseSkill") && (
-                <SkillButton
-                  key={`skill:${decisionKey}`}
-                  state={state}
-                  skill={active.skill ?? 0}
-                  actions={actions.filter((a) => a.type === "UseSkill")}
-                  blocked={blocked}
-                  onUse={act}
-                />
-              )}
+              (() => {
+                const skillActions = actions.filter(
+                  (a): a is Extract<typeof a, { type: "UseSkill" }> =>
+                    a.type === "UseSkill",
+                );
+                const canUseSkill = skillActions.length > 0;
+                const skillCooldown = skillCooldownRemaining(state, active);
+                const hasActiveSkill =
+                  active.skill !== undefined &&
+                  ((state.config.trollSkills === true &&
+                    active.skill >= 0 &&
+                    active.skill <= 11) ||
+                    (state.config.activeSkills === true &&
+                      active.skill >= 8 &&
+                      active.skill <= 11));
+                const showSkillCooldown =
+                  !canUseSkill && hasActiveSkill && skillCooldown > 0;
+                if (!canUseSkill && !showSkillCooldown) return null;
+                const button = (
+                  <SkillButton
+                    key={`skill:${decisionKey}`}
+                    state={state}
+                    skill={active.skill ?? 0}
+                    actions={skillActions}
+                    blocked={blocked || showSkillCooldown}
+                    onUse={act}
+                  />
+                );
+                if (!showSkillCooldown) return button;
+                return (
+                  <div className="skill-cooldown-wrap">
+                    {button}
+                    <span className="skill-cooldown-badge" role="status">
+                      {t(
+                        `Recharge : ${skillCooldown} ${skillCooldown === 1 ? "manche" : "manches"}`,
+                        `Cooldown: ${skillCooldown} ${skillCooldown === 1 ? "round" : "rounds"}`,
+                        `Còn ${skillCooldown} vòng`,
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
             {pending?.kind === "roll" &&
               active &&
               state.config.marketEvents && (

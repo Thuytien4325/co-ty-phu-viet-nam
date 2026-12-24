@@ -652,6 +652,19 @@ export class GameRoom extends DurableObject<Env> {
       socket.serializeAttachment(attachment);
       shifted.push({ socket, attachment });
     }
+    const remappedChatTimes = new Map<string, number[]>();
+    for (const [key, times] of this.chatTimes) {
+      if (!key.startsWith("seat:")) {
+        remappedChatTimes.set(key, times);
+        continue;
+      }
+      const oldSeat = Number(key.slice(5)) as Seat;
+      const target = moved.get(oldSeat);
+      if (target !== undefined) remappedChatTimes.set(`seat:${target}`, times);
+    }
+    this.chatTimes.clear();
+    for (const [key, times] of remappedChatTimes)
+      this.chatTimes.set(key, times);
     // All attachments must be updated before a welcome reports lobby presence.
     for (const { socket, attachment } of shifted)
       if (attachment.synced) this.welcome(socket, attachment, null);
@@ -916,6 +929,7 @@ export class GameRoom extends DurableObject<Env> {
       socket.close(1008, "Left room");
     }
     if (!saved) {
+      for (const seat of seats) this.chatTimes.delete(`seat:${seat}`);
       this.compactLobbySeats();
       this.seatWaitingMembers();
     }
@@ -1028,6 +1042,7 @@ export class GameRoom extends DurableObject<Env> {
     return seated;
   }
   private promote(member: string, seat: Seat): void {
+    this.chatTimes.delete(`seat:${seat}`);
     for (const socket of this.memberSockets(member)) {
       const attachment = socket.deserializeAttachment() as Attachment;
       attachment.seat = seat;
@@ -1685,6 +1700,7 @@ export class GameRoom extends DurableObject<Env> {
         this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", op.seat);
         this.clearGlbIds(op.seat);
       });
+      this.chatTimes.delete(`seat:${op.seat}`);
       this.compactLobbySeats();
       this.seatWaitingMembers();
       return finish();
@@ -1703,6 +1719,87 @@ export class GameRoom extends DurableObject<Env> {
         )
           return this.reject(socket, message.id, "not-transferable");
         done(() => this.writeMeta("host", op.seat));
+        return finish();
+      }
+      case "kick": {
+        if (saved)
+          return this.reject(socket, message.id, "game-already-started");
+        if (op.seat === seat)
+          return this.reject(socket, message.id, "not-kickable");
+        const target = this.seats().find(
+          (candidate) => candidate.seat === op.seat,
+        );
+        if (target?.control !== "human")
+          return this.reject(socket, message.id, "not-kickable");
+        if (target.token_hash === null) {
+          const localEntry = this.localSeats().find(
+            (entry) => entry.seat === op.seat,
+          );
+          if (!localEntry || localEntry.controller === seat)
+            return this.reject(socket, message.id, "not-kickable");
+          done(() => {
+            this.ctx.storage.sql.exec(
+              "DELETE FROM seats WHERE seat=?",
+              op.seat,
+            );
+            this.ctx.storage.sql.exec(
+              "DELETE FROM local_seats WHERE seat=?",
+              op.seat,
+            );
+            this.ctx.storage.sql.exec(
+              "DELETE FROM commands WHERE seat=?",
+              op.seat,
+            );
+            this.ctx.storage.sql.exec(
+              "DELETE FROM timers WHERE kind=?",
+              `grace:${op.seat}`,
+            );
+            this.ctx.storage.sql.exec(
+              "DELETE FROM meta WHERE k=?",
+              `takeover:${op.seat}`,
+            );
+            this.clearGlbIds(op.seat);
+          });
+          this.chatTimes.delete(`seat:${op.seat}`);
+          this.compactLobbySeats();
+          this.seatWaitingMembers();
+          return finish();
+        }
+        const kickedSeats = this.controlledSeats(op.seat);
+        const kickedSockets = this.ctx.getWebSockets().filter((candidate) => {
+          const current =
+            candidate.deserializeAttachment() as Attachment | null;
+          return current !== null && current.seat === op.seat;
+        });
+        done(() => {
+          for (const s of kickedSeats) {
+            this.ctx.storage.sql.exec("DELETE FROM seats WHERE seat=?", s);
+            this.ctx.storage.sql.exec(
+              "DELETE FROM local_seats WHERE seat=?",
+              s,
+            );
+            this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", s);
+            this.ctx.storage.sql.exec(
+              "DELETE FROM timers WHERE kind=?",
+              `grace:${s}`,
+            );
+            this.ctx.storage.sql.exec(
+              "DELETE FROM meta WHERE k=?",
+              `takeover:${s}`,
+            );
+          }
+          this.clearGlbIds(...kickedSeats);
+        });
+        for (const s of kickedSeats) this.chatTimes.delete(`seat:${s}`);
+        for (const kickedSocket of kickedSockets) {
+          const current =
+            kickedSocket.deserializeAttachment() as Attachment | null;
+          if (current)
+            kickedSocket.serializeAttachment({ ...current, departing: true });
+          kickedSocket.close(4003, "Removed from room");
+        }
+        this.compactLobbySeats();
+        this.seatWaitingMembers();
         return finish();
       }
       case "lock":

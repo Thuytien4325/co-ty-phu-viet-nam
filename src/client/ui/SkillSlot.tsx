@@ -33,7 +33,7 @@ export function SkillSlot({
     ? t("Active", "Active", "Đang bật")
     : rest > 0
       ? t(
-          `Encore ${rest} tour${rest > 1 ? "s" : ""}`,
+          `Encore ${rest} manche${rest > 1 ? "s" : ""}`,
           `${rest} round${rest > 1 ? "s" : ""} left`,
           `Còn ${rest} vòng`,
         )

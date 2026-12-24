@@ -7,17 +7,15 @@ import { litPawns } from "./night.js";
 
 const gltfCache = new Map<string, Promise<GLTF>>();
 
-const noopBeforeCompile: THREE.MeshStandardMaterial["onBeforeCompile"] =
-  () => {};
-
-async function loadGltfModules() {
+export async function loadGltfModules() {
   return Promise.all([
     import("three/examples/jsm/loaders/GLTFLoader.js"),
     import("three/examples/jsm/utils/SkeletonUtils.js"),
+    import("three/examples/jsm/libs/meshopt_decoder.module.js"),
   ]);
 }
 
-function loadGltf(url: string): Promise<GLTF> {
+export function loadGltf(url: string): Promise<GLTF> {
   const isBlob = url.startsWith("blob:");
   if (!isBlob) {
     const cached = gltfCache.get(url);
@@ -25,8 +23,9 @@ function loadGltf(url: string): Promise<GLTF> {
   }
 
   const promise = loadGltfModules()
-    .then(([{ GLTFLoader }]) => {
+    .then(([{ GLTFLoader }, , { MeshoptDecoder }]) => {
       const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
       return loader.loadAsync(url);
     })
     .catch((err) => {
@@ -105,7 +104,7 @@ function getMaterialList(
 }
 
 type ResourceTargets = {
-  materials: Set<THREE.Material>;
+  materials?: Set<THREE.Material>;
   geometries?: Set<THREE.BufferGeometry>;
   textures?: Set<THREE.Texture>;
   skeletons: Set<THREE.Skeleton>;
@@ -123,7 +122,9 @@ function collectObjectResources(
     targets.geometries.add(obj.geometry);
   }
   for (const mat of getMaterialList(obj.material)) {
-    targets.materials.add(mat);
+    if (targets.materials) {
+      targets.materials.add(mat);
+    }
     if (targets.textures) {
       collectMaterialTextures(mat, targets.textures);
     }
@@ -159,12 +160,20 @@ function disposeObjectResources(
   disposeResources(targets);
 }
 
+type MaterialBinding = {
+  object: RenderableObject;
+  isArray: boolean;
+  sources: THREE.Material[];
+};
+
 type PreparedGlb = {
   url: string;
   wrapper: THREE.Group;
-  mixer: THREE.AnimationMixer | null;
-  materials: THREE.Material[];
+  root: THREE.Object3D;
+  animations: THREE.AnimationClip[];
   hasAnimations: boolean;
+  meshes: THREE.Mesh[];
+  bindings: MaterialBinding[];
 };
 
 export type GlbCharacterProps = {
@@ -177,6 +186,7 @@ export type GlbCharacterProps = {
   idleClip?: string;
   night?: boolean;
   animated?: boolean;
+  castShadow?: boolean;
   fallback?: ReactNode;
   onReady?: (hasAnimations: boolean) => void;
   onError?: () => void;
@@ -185,15 +195,17 @@ export type GlbCharacterProps = {
 function GlbPawnBase({
   color,
   night,
+  castShadow,
   children,
 }: {
   color: string;
   night: boolean;
+  castShadow: boolean;
   children?: ReactNode;
 }) {
   return (
     <group>
-      <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
+      <mesh position={[0, 0.008, 0]} castShadow={castShadow} receiveShadow>
         <cylinderGeometry args={[0.204, 0.214, 0.072, 28]} />
         <meshStandardMaterial
           key={String(night)}
@@ -226,23 +238,25 @@ export function GlbCharacter({
   idleClip,
   night = false,
   animated = true,
+  castShadow = true,
   fallback,
   onReady,
   onError,
 }: GlbCharacterProps) {
   const invalidate = useThree((state) => state.invalidate);
   const [prepared, setPrepared] = useState<PreparedGlb | null>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const castShadowRef = useRef(castShadow);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  castShadowRef.current = castShadow;
   onReadyRef.current = onReady;
   onErrorRef.current = onError;
 
   useEffect(() => {
     setPrepared(null);
     let cancelled = false;
-    let clonedRoot: THREE.Object3D | null = null;
-    let mixer: THREE.AnimationMixer | null = null;
-    const clonedMaterials = new Set<THREE.Material>();
+    const sourceMaterials = new Set<THREE.Material>();
     const disposableGeometries = new Set<THREE.BufferGeometry>();
     const disposableTextures = new Set<THREE.Texture>();
     const disposableSkeletons = new Set<THREE.Skeleton>();
@@ -258,7 +272,6 @@ export function GlbCharacter({
         }
 
         const cloned = SkeletonUtils.clone(gltf.scene);
-        clonedRoot = cloned;
         cloned.updateMatrixWorld(true);
 
         const box = new THREE.Box3().setFromObject(cloned);
@@ -296,35 +309,32 @@ export function GlbCharacter({
         );
         wrapper.updateMatrixWorld(true);
 
+        const meshes: THREE.Mesh[] = [];
+        const bindings: MaterialBinding[] = [];
+
         cloned.traverse((obj) => {
           if (!isRenderableObject(obj)) return;
           if (obj instanceof THREE.Mesh) {
-            obj.castShadow = true;
+            meshes.push(obj);
+            obj.castShadow = castShadowRef.current;
             if (obj instanceof THREE.SkinnedMesh) {
+              // Keep false so animated SkinnedMesh bounds never clip pawns during camera orbits.
               obj.frustumCulled = false;
             }
           }
           const sourceList = getMaterialList(obj.material);
           if (sourceList.length > 0) {
-            const clonedList = sourceList.map((srcMat) => {
-              const mat = srcMat.clone();
-              if (mat.transparent) {
-                mat.depthWrite = false;
-                if (mat.alphaTest === 0) {
-                  mat.alphaTest = 0.01;
-                }
-              }
-              return mat;
+            bindings.push({
+              object: obj,
+              isArray: Array.isArray(obj.material),
+              sources: sourceList,
             });
-            obj.material = Array.isArray(obj.material)
-              ? clonedList
-              : clonedList[0];
           }
           collectObjectResources(obj, {
-            materials: clonedMaterials,
             skeletons: disposableSkeletons,
             ...(isBlobUrl
               ? {
+                  materials: sourceMaterials,
                   geometries: disposableGeometries,
                   textures: disposableTextures,
                 }
@@ -332,26 +342,17 @@ export function GlbCharacter({
           });
         });
 
-        const clips = gltf.animations ?? [];
-        const hasAnimations = clips.length > 0;
-        if (hasAnimations) {
-          mixer = new THREE.AnimationMixer(cloned);
-          const clip =
-            (idleClip
-              ? THREE.AnimationClip.findByName(clips, idleClip)
-              : null) ?? clips[0];
-          if (clip) {
-            mixer.clipAction(clip).play();
-            mixer.update(0);
-          }
-        }
+        const animations = gltf.animations ?? [];
+        const hasAnimations = animations.length > 0;
 
         setPrepared({
           url,
           wrapper,
-          mixer,
-          materials: [...clonedMaterials],
+          root: cloned,
+          animations,
           hasAnimations,
+          meshes,
+          bindings,
         });
         onReadyRef.current?.(hasAnimations);
         invalidate();
@@ -365,46 +366,117 @@ export function GlbCharacter({
 
     return () => {
       cancelled = true;
-      if (mixer && clonedRoot) {
-        mixer.stopAllAction();
-        mixer.uncacheRoot(clonedRoot);
-      }
       disposeResources({
-        materials: clonedMaterials,
+        materials: sourceMaterials,
         geometries: disposableGeometries,
         textures: disposableTextures,
         skeletons: disposableSkeletons,
       });
     };
-  }, [url, targetHeight, offsetY, anchorBone, idleClip, invalidate]);
+  }, [url, targetHeight, offsetY, anchorBone, invalidate]);
 
   const active = prepared?.url === url ? prepared : null;
 
   useEffect(() => {
     if (!active) return;
-    for (const mat of active.materials) {
-      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-      mat.onBeforeCompile = night ? litPawns : noopBeforeCompile;
-      mat.customProgramCacheKey = () => (night ? "lit-pawns" : "day-pawns");
-      mat.needsUpdate = true;
+    for (const mesh of active.meshes) {
+      mesh.castShadow = castShadow;
     }
     invalidate();
+  }, [active, castShadow, invalidate]);
+
+  useEffect(() => {
+    if (!active) return;
+    const clonedMaterials = new Map<THREE.Material, THREE.Material>();
+
+    for (const binding of active.bindings) {
+      const resolved = binding.sources.map((srcMat) => {
+        const needsAlphaFix =
+          srcMat.transparent && (srcMat.depthWrite || srcMat.alphaTest === 0);
+        const needsNightPatch =
+          night && srcMat instanceof THREE.MeshStandardMaterial;
+        if (!needsAlphaFix && !needsNightPatch) {
+          return srcMat;
+        }
+        let cloned = clonedMaterials.get(srcMat);
+        if (!cloned) {
+          cloned = srcMat.clone();
+          if (needsAlphaFix) {
+            cloned.depthWrite = false;
+            if (cloned.alphaTest === 0) {
+              cloned.alphaTest = 0.01;
+            }
+          }
+          if (needsNightPatch && cloned instanceof THREE.MeshStandardMaterial) {
+            cloned.onBeforeCompile = litPawns;
+            cloned.customProgramCacheKey = () => "lit-pawns";
+            cloned.needsUpdate = true;
+          }
+          clonedMaterials.set(srcMat, cloned);
+        }
+        return cloned;
+      });
+      binding.object.material = binding.isArray ? resolved : resolved[0];
+    }
+
+    invalidate();
+
+    return () => {
+      for (const binding of active.bindings) {
+        binding.object.material = binding.isArray
+          ? binding.sources
+          : binding.sources[0];
+      }
+      disposeResources({
+        materials: clonedMaterials.values(),
+        geometries: [],
+        textures: [],
+        skeletons: [],
+      });
+    };
   }, [active, night, invalidate]);
 
+  useEffect(() => {
+    if (!active || !animated || !active.hasAnimations) {
+      mixerRef.current = null;
+      return;
+    }
+    const mixer = new THREE.AnimationMixer(active.root);
+    const clip =
+      (idleClip
+        ? THREE.AnimationClip.findByName(active.animations, idleClip)
+        : null) ?? active.animations[0];
+    if (clip) {
+      mixer.clipAction(clip).play();
+      mixer.update(0);
+    }
+    mixerRef.current = mixer;
+    invalidate();
+
+    return () => {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(active.root);
+      if (mixerRef.current === mixer) {
+        mixerRef.current = null;
+      }
+      invalidate();
+    };
+  }, [active, animated, idleClip, invalidate]);
+
   useFrame((_, delta) => {
-    if (!active?.mixer || !animated) return;
-    active.mixer.update(Math.min(delta, 0.1));
+    if (!animated || !mixerRef.current) return;
+    mixerRef.current.update(Math.min(delta, 0.1));
   });
 
   if (!active) {
     if (fallback !== undefined) {
       return <>{fallback}</>;
     }
-    return <GlbPawnBase color={color} night={night} />;
+    return <GlbPawnBase color={color} night={night} castShadow={castShadow} />;
   }
 
   return (
-    <GlbPawnBase color={color} night={night}>
+    <GlbPawnBase color={color} night={night} castShadow={castShadow}>
       <group rotation={[0, rotationY, 0]}>
         <primitive object={active.wrapper} />
       </group>

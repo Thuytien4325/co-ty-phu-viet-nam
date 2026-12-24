@@ -1,6 +1,7 @@
 import {
   ECONOMY,
   getBoard,
+  getTile,
   getTileLandPrice,
   originalTile,
 } from "../../shared/board/index.js";
@@ -9,7 +10,10 @@ import {
   economyRule,
   type GameConfig,
   landPrice,
+  type PropertyState,
   type PublicState,
+  powerCutActive,
+  powerCutRemaining,
   type Seat,
 } from "../../shared/engine/index.js";
 import { getLocale, translate } from "../i18n.js";
@@ -399,6 +403,28 @@ export function fullMoney(value: number) {
     },
   ).format(value);
 }
+/**
+ * Resorts still collect rent during Blackout Hood in regularRent(), so only
+ * city tiles display power-cut/silenced visuals. Engine logic stays untouched.
+ */
+export function isDisplayedPowerCut(
+  state: PublicState,
+  property: PropertyState,
+): boolean {
+  return (
+    getTile(property.tile, state.config)?.kind === "city" &&
+    powerCutActive(state, property)
+  );
+}
+
+export function displayedPowerCutRemaining(
+  state: PublicState,
+  property: PropertyState,
+): ReturnType<typeof powerCutRemaining> {
+  if (getTile(property.tile, state.config)?.kind !== "city") return null;
+  return powerCutRemaining(state, property);
+}
+
 export function money(value: number) {
   const locale =
     getLocale() === "vi" ? "vi-VN" : getLocale() === "fr" ? "fr-CH" : "en-GB";

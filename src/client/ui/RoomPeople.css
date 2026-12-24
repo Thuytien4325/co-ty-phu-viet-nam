@@ -128,6 +128,27 @@
   opacity: 0.55;
   cursor: default;
 }
+.seat-kick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  color: #8f1d0b;
+  background: #f9d8d1;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.seat-kick:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: #f4b8ab;
+}
+.seat-kick:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.55;
+  cursor: default;
+}
 .checkbox-label.room-lock {
   margin: 4px 0 16px;
 }
@@ -338,9 +359,95 @@
   line-height: 1.45;
   text-align: center;
 }
+.kick-rejoin-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #d4a656;
+  background: #fff4d6;
+  color: #4f3607;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.kick-rejoin-notice > span {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.kick-rejoin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.kick-lock-button {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+.kick-notice-dismiss {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.kick-notice-dismiss:hover,
+.kick-notice-dismiss:focus-visible {
+  background: rgba(79, 54, 7, 0.12);
+}
 .results-leader-note {
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .seat-local-form {
+    min-height: 104px;
+    padding: 8px;
+    gap: 5px;
+  }
+  .seat-choice,
+  .seat-bot-difficulty {
+    min-height: 26px;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .seat-promote,
+  .seat-kick {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+  .room-leader-picker ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .room-leader-choice {
+    min-height: 92px;
+    padding: 6px 4px;
+  }
+  .room-leader-choice .player-avatar {
+    width: 36px;
+    height: 42px;
+  }
+  .kick-rejoin-notice {
+    padding: 6px 10px;
+    font-size: 11px;
+    gap: 6px 8px;
+  }
+  .kick-lock-button {
+    min-height: 26px;
+    padding: 2px 9px;
+    font-size: 11px;
+  }
 }

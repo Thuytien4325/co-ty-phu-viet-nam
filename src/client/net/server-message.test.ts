@@ -719,6 +719,52 @@ describe("lobby seat glbId parsing", () => {
     expect(parsedLobby.lobby.seats[3].glbId).toBeUndefined();
   });
 
+  it("preserves optional frozenRules v16-v27 fields in lobby messages and omits them for older servers", () => {
+    const oldParsed = parseServerMessage(
+      JSON.stringify({ type: "lobby", lobby: welcome.lobby }),
+    );
+    expect(oldParsed.type).toBe("lobby");
+    if (oldParsed.type !== "lobby") throw new Error("lobby expected");
+    expect(oldParsed.lobby.taiXiuTile).toBeUndefined();
+    expect(oldParsed.lobby.disasterRules).toBeUndefined();
+    expect(oldParsed.lobby.skillTargets).toBeUndefined();
+    expect(oldParsed.lobby.auctionRule).toBeUndefined();
+
+    const frozen = {
+      taiXiuTile: true,
+      roundPowerCut: true,
+      skillCards: true,
+      activeSkills: true,
+      trollSkills: true,
+      trollScaleRule: "50-400" as const,
+      disasterRules: true,
+      huntRules: true,
+      partyRules: true,
+      copiedShields: true,
+      skillTargets: true,
+      auctionRule: "quick" as const,
+    };
+    const newParsed = parseServerMessage(
+      JSON.stringify({
+        type: "lobby",
+        lobby: { ...welcome.lobby, ...frozen },
+      }),
+    );
+    expect(newParsed.type).toBe("lobby");
+    if (newParsed.type !== "lobby") throw new Error("lobby expected");
+    expect(newParsed.lobby).toMatchObject(frozen);
+
+    const welcomeParsed = parseServerMessage(
+      JSON.stringify({
+        ...welcome,
+        lobby: { ...welcome.lobby, ...frozen },
+      }),
+    );
+    expect(welcomeParsed.type).toBe("welcome");
+    if (welcomeParsed.type !== "welcome") throw new Error("welcome expected");
+    expect(welcomeParsed.lobby).toMatchObject(frozen);
+  });
+
   it("rejects invalid glbId strings in welcome and lobby messages", () => {
     const invalidSeats = welcome.lobby.seats.map((entry, index) =>
       index === 0 ? { ...entry, glbId: "../evil" } : entry,

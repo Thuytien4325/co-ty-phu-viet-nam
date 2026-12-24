@@ -5,7 +5,9 @@ import {
 } from "../../shared/board/index.js";
 import {
   arrivalSalary,
+  BAD_CHANCE_CARDS,
   type ChanceCard,
+  chanceDeck,
   chanceRule,
   economyRule,
   type GameConfig,
@@ -304,9 +306,9 @@ export function describeChanceCardDetails(
       if (config.roundPowerCut)
         return [
           t(
-            "Coupure de 3 manches au maximum. La vente rétablit le courant.",
-            "No rent for up to 3 rounds. Changing owners restores power.",
-            "Cúp điện một thành phố đối thủ tối đa 3 vòng bàn. Đổi chủ có điện lại ngay.",
+            `Coupure pendant 3 manches ou ${CHANCE_AMOUNTS.powerCutLaps} passages du propriétaire par le départ (première échéance atteinte). La vente rétablit le courant.`,
+            `No rent for 3 rounds or until the owner passes Start ${CHANCE_AMOUNTS.powerCutLaps} times (whichever comes first). Changing owners restores power.`,
+            `Cúp điện một thành phố đối thủ tối đa 3 vòng bàn hoặc đến khi chủ qua Xuất phát ${CHANCE_AMOUNTS.powerCutLaps} lần (tùy điều kiện nào đến trước). Đổi chủ có điện lại ngay.`,
           ),
           shielded,
           noTarget,
@@ -995,7 +997,11 @@ export function describeChanceCard(
         return {
           ...base,
           tone: "cost",
-          badge: t("3 manches", "3 rounds", "3 vòng bàn"),
+          badge: t(
+            `3 manches / ${CHANCE_AMOUNTS.powerCutLaps} tours`,
+            `3 rounds / ${CHANCE_AMOUNTS.powerCutLaps} laps`,
+            `3 vòng / ${CHANCE_AMOUNTS.powerCutLaps} lượt Xuất phát`,
+          ),
           short: t("Coupure", "Power cut", "Cúp điện"),
           text: describeChanceCardDetails(card, config)[0],
         };
@@ -1404,4 +1410,116 @@ export function describeChanceCard(
         ),
       };
   }
+}
+
+type ChanceCardPolarity = "beneficial" | "chaotic" | "adverse";
+
+export const CHANCE_CARD_POLARITY: Record<ChanceCard, ChanceCardPolarity> = {
+  // Legacy cards (16)
+  "Grand Tour": "beneficial",
+  Stranded: "adverse",
+  "Jet Set": "beneficial",
+  "Stadium Call": "beneficial",
+  Windfall: "beneficial",
+  "Parking Fine": "adverse",
+  Birthday: "beneficial",
+  Audit: "adverse",
+  "Guardian Angel": "beneficial",
+  Coupon: "beneficial",
+  Earthquake: "beneficial",
+  "Land Swap": "beneficial",
+  Detour: "adverse",
+  Contractor: "beneficial",
+  "Rescue Boat": "beneficial",
+  Charity: "adverse",
+  // Escape card (1)
+  Escape: "beneficial",
+  // Reworked cards (8)
+  Tailwind: "beneficial",
+  "Power Cut": "beneficial",
+  "Forced Sale": "beneficial",
+  Shield: "beneficial",
+  Patron: "beneficial",
+  "Fan Trip": "adverse",
+  Gift: "adverse",
+  "Roll Again": "beneficial",
+  // Market cards (12)
+  "City Auction": "beneficial",
+  "Beach Auction": "beneficial",
+  "Lucky Envelope": "beneficial",
+  "Night Market": "beneficial",
+  "Bank Dividend": "beneficial",
+  "Tourist Season": "beneficial",
+  "Express Train": "beneficial",
+  "Beach Break": "beneficial",
+  "Heritage Fund": "beneficial",
+  "Street Repairs": "adverse",
+  Monsoon: "adverse",
+  "Lantern Festival": "beneficial",
+  // Troll chance cards (20)
+  "Milk Tea Mistake": "adverse",
+  "Unread Terms": "adverse",
+  "Wrong Restroom": "adverse",
+  "Drunk Home": "adverse",
+  "Wrong Boss Text": "adverse",
+  "Dawn Karaoke": "beneficial",
+  "Neighbor's Kid": "chaotic",
+  "Water Balloon": "beneficial",
+  "Cursed Photo": "beneficial",
+  "Market Debt Call": "beneficial",
+  "Hood Lottery": "chaotic",
+  "Blackout Hood": "chaotic",
+  "Mass Move": "chaotic",
+  "Village Wedding": "chaotic",
+  "Fake Robin Hood": "chaotic",
+  "Found Wallet": "beneficial",
+  "Crush Replied": "beneficial",
+  "Wedding Crasher": "beneficial",
+  "Scrap Sale": "beneficial",
+  "Fortune Teller": "beneficial",
+};
+
+export type ChanceDeckSummary = {
+  readonly unique: number;
+  readonly total: number;
+  readonly beneficial: number;
+  readonly chaotic: number;
+  readonly adverse: number;
+  readonly beneficialPct: number;
+  readonly chaoticPct: number;
+  readonly adversePct: number;
+};
+
+export function chanceDeckSummary(
+  config: Pick<
+    GameConfig,
+    "chanceRule" | "escapeCard" | "marketEvents" | "trollChance"
+  >,
+): ChanceDeckSummary {
+  const deck = chanceDeck(config);
+  const total = deck.length;
+  const unique = new Set(deck).size;
+  let beneficial = 0;
+  let chaotic = 0;
+  let adverse = 0;
+  for (const card of deck) {
+    const polarity = BAD_CHANCE_CARDS.includes(card)
+      ? "adverse"
+      : CHANCE_CARD_POLARITY[card];
+    if (polarity === "adverse") adverse += 1;
+    else if (polarity === "chaotic") chaotic += 1;
+    else beneficial += 1;
+  }
+  const pct = (count: number) =>
+    total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
+  return {
+    unique,
+    total,
+    beneficial,
+    chaotic,
+    adverse,
+    beneficialPct: pct(beneficial),
+    chaoticPct: pct(chaotic),
+    adversePct: pct(adverse),
+  };
 }

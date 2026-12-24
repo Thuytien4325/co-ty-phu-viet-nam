@@ -184,12 +184,12 @@
 }
 .world-notice {
   position: absolute;
-  top: calc(66px * var(--ui-zoom, 1));
+  top: calc(96px * var(--ui-zoom, 1));
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
   width: max-content;
-  max-width: min(50vw, 490px);
+  max-width: min(50vw, 460px);
 }
 .world-notice strong,
 .auction-watch strong {
@@ -198,8 +198,13 @@
 .world-notice > span {
   font-size: 28px;
 }
-.world-notice div div {
+.world-notice-desc {
   font-size: 13px;
+}
+.world-notice-meta {
+  font-size: 12px;
+  font-weight: 750;
+  color: #3c646d;
 }
 @media (prefers-reduced-motion: no-preference) {
   .world-notice,
@@ -233,17 +238,34 @@
 :root[data-reduced-motion="true"] .world-notice > span:first-child {
   animation: none;
 }
-@media (max-width: 700px) {
+@media (max-width: 850px) {
   .world-notice {
-    font-size: 12px;
-    max-width: 78vw;
-    top: 55px;
-    padding: 6px 10px;
+    top: calc(82px * var(--ui-zoom, 1));
+    max-width: min(50vw, 310px);
   }
-  .world-notice div div {
+}
+@media (max-width: 700px), (max-height: 520px) {
+  .world-notice {
     font-size: 11px;
+    line-height: 1.25;
+    max-width: min(50vw, 310px);
+    padding: 5px 9px;
+    gap: 7px;
+  }
+  .world-notice > span {
+    font-size: 18px;
+  }
+  .world-notice-desc,
+  .world-notice-meta {
+    font-size: 10px;
   }
   .market-dialog .market-option {
     font-size: 14px;
+  }
+}
+@media (max-width: 520px) {
+  .world-notice {
+    top: calc(164px * var(--ui-zoom, 1));
+    max-width: min(88vw, 340px);
   }
 }

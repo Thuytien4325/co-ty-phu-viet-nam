@@ -464,13 +464,99 @@ export function powerCutActive(
     state.round < property.silencedUntilRound
   )
     return true;
+  if (property.owner === null) return false;
+  const roundOk =
+    property.powerCutUntilRound === undefined ||
+    state.round < property.powerCutUntilRound;
+  if (!roundOk) return false;
+  if (
+    state.config.roundPowerCut &&
+    property.powerCutUntilRound !== undefined &&
+    (property.powerCutUntilLap === undefined ||
+      getPlayer(state, property.owner).laps < property.powerCutUntilLap)
+  ) {
+    return true;
+  }
   return (
-    (property.powerCutUntilRound === undefined ||
-      state.round < property.powerCutUntilRound) &&
     property.powerCutUntilLap !== undefined &&
-    property.owner !== null &&
     getPlayer(state, property.owner).laps < property.powerCutUntilLap
   );
+}
+
+export function powerCutRemaining(
+  state: PublicState,
+  property: PropertyState,
+): {
+  unit: "round" | "lap";
+  remaining: number;
+  lapRemaining?: number;
+  reason: "silenced" | "power-cut";
+} | null {
+  const silencedRemaining =
+    property.silencedUntilRound !== undefined &&
+    state.round < property.silencedUntilRound
+      ? property.silencedUntilRound - state.round
+      : 0;
+  const powerCutLapRemaining =
+    property.owner !== null && property.powerCutUntilLap !== undefined
+      ? property.powerCutUntilLap - getPlayer(state, property.owner).laps
+      : undefined;
+  const roundPowerCutRemaining =
+    state.config.roundPowerCut &&
+    property.powerCutUntilRound !== undefined &&
+    state.round < property.powerCutUntilRound &&
+    property.owner !== null &&
+    (powerCutLapRemaining === undefined || powerCutLapRemaining > 0)
+      ? property.powerCutUntilRound - state.round
+      : 0;
+  if (silencedRemaining > 0 || roundPowerCutRemaining > 0) {
+    return roundPowerCutRemaining > silencedRemaining
+      ? {
+          unit: "round",
+          remaining: roundPowerCutRemaining,
+          ...(powerCutLapRemaining !== undefined
+            ? { lapRemaining: powerCutLapRemaining }
+            : {}),
+          reason: "power-cut",
+        }
+      : { unit: "round", remaining: silencedRemaining, reason: "silenced" };
+  }
+  if (
+    (property.powerCutUntilRound === undefined ||
+      state.round < property.powerCutUntilRound) &&
+    property.owner !== null &&
+    property.powerCutUntilLap !== undefined
+  ) {
+    const lapRemaining =
+      property.powerCutUntilLap - getPlayer(state, property.owner).laps;
+    if (lapRemaining > 0) {
+      return { unit: "lap", remaining: lapRemaining, reason: "power-cut" };
+    }
+  }
+  return null;
+}
+
+export function worldEventTurnsRemaining(state: PublicState): number | null {
+  if (state.status !== "active" || !state.worldEvent) return null;
+  const remaining = state.roundSeatsRemaining.filter(
+    (seat) => !getPlayer(state, seat).bankrupt,
+  ).length;
+  return Math.max(1, remaining);
+}
+
+export function islandTurnsRemaining(
+  state: PublicState,
+  player: PlayerState,
+): number | null {
+  if (!player.onIsland || player.bankrupt) return null;
+  return Math.max(0, rules(state).islandMaxFailedEscapes - player.islandTurns);
+}
+
+export function skillCooldownRemaining(
+  state: PublicState,
+  player: PlayerState,
+): number {
+  return Math.max(0, (player.skillReadyRound ?? 0) - state.round);
 }
 /** The opponent still in play with the least (or most) cash; ties keep turn order. */
 export function cashRankedOpponent(

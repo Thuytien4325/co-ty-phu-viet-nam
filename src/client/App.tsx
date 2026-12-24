@@ -24,13 +24,11 @@ import type {
   WinKind,
 } from "../shared/engine/index.js";
 import {
-  chanceDeck,
   decisionWindow,
   economyRule,
   getProperty,
   legalActions,
   netWorth,
-  powerCutActive,
   propertyRefund,
   propertyRent,
   resortFestivals,
@@ -67,6 +65,7 @@ import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
+  isDisplayedPowerCut,
   levelName,
   money,
   PLAYER_COLORS,
@@ -83,14 +82,13 @@ import {
 import { botDifficultyName } from "./ui/bot-display.js";
 import { WantedPanel } from "./ui/Wanted.js";
 
-const LuckCardHelp = lazy(() => import("./ui/LuckCardHelp.js"));
+const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 const HeldCardHand = lazy(() => import("./ui/HeldCardHand.js"));
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
 import Changelog from "./ui/Changelog.js";
 import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
 import { cardName } from "./ui/card-names.js";
-import DiceExplanation from "./ui/DiceExplanation.js";
 import FlatDice from "./ui/FlatDice.js";
 import { FlatHit } from "./ui/FlatHit.js";
 
@@ -857,7 +855,7 @@ function BoardFallback({
         const i = tile.index,
           edge = Math.floor(i / side),
           offset = i % side;
-        const cut = state && property && powerCutActive(state, property);
+        const cut = state && property && isDisplayedPowerCut(state, property);
         const concert =
           state?.championshipHost?.tile === i ||
           (state?.worldEvent?.kind === "concert" &&
@@ -1562,145 +1560,6 @@ function RandomnessPanel({
     </details>
   );
 }
-function Help({
-  open,
-  onClose,
-  mode,
-  config,
-}: {
-  open: boolean;
-  onClose: () => void;
-  mode: RoomConfig["randomnessMode"];
-  config: GameConfig;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [open]);
-  return (
-    <dialog
-      ref={dialog}
-      className="help-dialog"
-      aria-labelledby="help-heading"
-      onCancel={onClose}
-      onClose={onClose}
-    >
-      <div className="help-top">
-        <h2 id="help-heading">
-          {t("Comment jouer", "How to play", "Cách chơi")}
-        </h2>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={t("Fermer les règles", "Close rules", "Đóng luật chơi")}
-          onClick={onClose}
-        >
-          <Icon name="close" />
-        </button>
-      </div>
-      <p>
-        {t(
-          "Une partie de 2 à 8 joueurs, avec des amis ou des bots.",
-          "Two to four players, with friends or bots.",
-          "2 đến 8 người, chơi với bạn bè hoặc máy.",
-        )}
-      </p>
-      <button
-        type="button"
-        className="text-button help-card-shortcut"
-        onClick={() =>
-          dialog.current?.querySelector<HTMLElement>(".help-cards h3")?.focus()
-        }
-      >
-        {t(
-          `Voir les ${new Set(chanceDeck(config)).size} cartes Surprise`,
-          `View all ${new Set(chanceDeck(config)).size} luck cards`,
-          `Xem cả ${new Set(chanceDeck(config)).size} thẻ cơ hội`,
-        )}
-        <Icon name="arrow" size={15} />
-      </button>
-      <ol className="rules-list">
-        <li>
-          <b>{t("Lancez et voyagez", "Roll and move", "Gieo và di chuyển")}</b>
-          <span>
-            {t(
-              "Deux dés vous déplacent. Un double vous offre un nouveau lancer si cette option est activée ; trois doubles vous envoient sur l’île.",
-              "Move using two dice. Doubles grant another roll when that rule is enabled; three doubles send you to the island.",
-              isVietnamBoard()
-                ? "Gieo hai xúc xắc để di chuyển. Nếu luật cho phép, gieo đôi được thêm lượt. Ba lần đôi liên tiếp sẽ đưa bạn vào Nhà tù Hỏa Lò."
-                : "Gieo hai xúc xắc để di chuyển. Nếu luật cho phép, gieo đôi được thêm lượt. Ba lần đôi liên tiếp sẽ đưa bạn ra đảo.",
-            )}
-          </span>
-        </li>
-        <li>
-          <b>
-            {t("Achetez et construisez", "Buy and build", "Mua và xây dựng")}
-          </b>
-          <span>
-            {t(
-              "Choisissez un terrain ou un bâtiment. Vos visiteurs paient le loyer ; les collections de villes, les festivals et le championnat l’augmentent.",
-              "Choose land or a building. Other players pay rent when they land there; complete city groups, festivals and the championship increase the rent.",
-              isVietnamBoard()
-                ? "Mua đất hoặc xây nhà. Đối thủ dừng ở đó phải trả tiền thuê. Sở hữu trọn nhóm, lễ hội và Concert giúp tăng tiền thuê."
-                : "Mua đất hoặc xây nhà. Đối thủ dừng ở đó phải trả tiền thuê. Sở hữu trọn nhóm, lễ hội và giải đấu giúp tăng tiền thuê.",
-            )}
-          </span>
-        </li>
-        <li>
-          <b>
-            {t("Gardez une réserve", "Keep cash in reserve", "Dự trữ tiền mặt")}
-          </b>
-          <span>
-            {t(
-              "Un rachat peut renverser la partie. Vendez des propriétés si vous devez payer plus que votre trésorerie.",
-              "A buyout can change ownership. Sell properties if a payment exceeds your cash.",
-              "Đối thủ có thể mua lại đất. Nếu thiếu tiền thanh toán, hãy bán tài sản.",
-            )}
-          </span>
-        </li>
-        <li>
-          <b>
-            {t("Visez la victoire", "Winning the game", "Cách chiến thắng")}
-          </b>
-          <span>
-            {t(
-              "Dernier joueur debout, trois collections complètes, une ligne complète ou les quatre plages : plusieurs routes mènent à la victoire selon les réglages. À la fin du temps, la fortune totale départage les joueurs.",
-              "Win by being the last player standing, completing three city groups, owning a whole side or all four beaches, depending on the room settings. When time runs out, highest net worth wins.",
-              "Tùy luật phòng, bạn thắng khi là người cuối cùng còn lại, hoàn thành ba nhóm thành phố, sở hữu trọn một cạnh hoặc cả bốn bãi biển. Hết giờ, người có tổng tài sản cao nhất thắng.",
-            )}
-          </span>
-        </li>
-      </ol>
-      {open && (
-        <Suspense fallback={null}>
-          <LuckCardHelp config={config} />
-        </Suspense>
-      )}
-      <section className="help-dice" aria-labelledby="help-dice-heading">
-        <h3 id="help-dice-heading">
-          {t("Le tirage des dés", "How dice are rolled", "Cách gieo xúc xắc")}
-        </h3>
-        {mode === "secure" ? (
-          <DiceExplanation />
-        ) : (
-          <p>
-            {t(
-              "Cette ancienne salle conserve ses dés drand : chaque lancer attend un signal public et sa signature vérifiée.",
-              "This older room keeps its drand dice: each roll waits for a public beacon and a verified signature.",
-              "Phòng cũ dùng drand. Mỗi lần gieo cần đợi tín hiệu công khai và xác minh chữ ký.",
-            )}
-          </p>
-        )}
-      </section>
-      <button type="button" className="button primary" onClick={onClose}>
-        {t("C’est parti", "Got it", "Đã hiểu")}
-        <Icon name="arrow" />
-      </button>
-    </dialog>
-  );
-}
-
 function MatchClock({
   deadline,
   finished,
@@ -3044,6 +2903,7 @@ function App() {
   // Null follows the active pawn; an explicit inspection stays pinned.
   const [selected, setSelected] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [helpLoaded, setHelpLoaded] = useState(false);
   const [welcomeCharacterOpen, setWelcomeCharacterOpen] = useState(false);
   const welcomeCharacterLabel = useSeatCharacterLabel(0);
   const [homeSettingsTab, setHomeSettingsTab] = useState<SettingsTab | null>(
@@ -3068,7 +2928,23 @@ function App() {
     import.meta.env.DEV ||
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
-  const room = useRoom(credentials);
+  const room = useRoom(credentials, (reason) => {
+    clearAllCustomGlbs();
+    forgetCredentials();
+    setCredentials(null);
+    setWatchCode(null);
+    setWatchError(null);
+    setInvitationCode(null);
+    setJoinCode("");
+    setHomeSettingsTab(null);
+    setHelpOpen(false);
+    setWelcomeCharacterOpen(false);
+    setConfig((current) => ({ ...current, randomnessMode: "secure" }));
+    director.reset(null);
+    setSelected(null);
+    window.history.replaceState(null, "", window.location.pathname);
+    setFormError(reason);
+  });
   const lobbyGlbIds = room.lobby
     ? (Object.fromEntries(
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
@@ -3329,7 +3205,23 @@ function App() {
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
     trollChance: room.lobby ? room.lobby.trollChance === true : true,
     marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
-    taiXiuTile: true,
+    sellBeyondDebt: room.lobby ? room.lobby.sellBeyondDebt === true : true,
+    taiXiuTile: room.lobby ? room.lobby.taiXiuTile === true : true,
+    roundPowerCut: room.lobby ? room.lobby.roundPowerCut === true : true,
+    skillCards: room.lobby ? room.lobby.skillCards === true : true,
+    activeSkills: room.lobby ? room.lobby.activeSkills === true : true,
+    trollSkills: room.lobby ? room.lobby.trollSkills === true : true,
+    ...(room.lobby
+      ? room.lobby.trollScaleRule
+        ? { trollScaleRule: room.lobby.trollScaleRule }
+        : {}
+      : { trollScaleRule: "50-400" as const }),
+    disasterRules: room.lobby ? room.lobby.disasterRules === true : true,
+    huntRules: room.lobby ? room.lobby.huntRules === true : true,
+    partyRules: room.lobby ? room.lobby.partyRules === true : true,
+    copiedShields: room.lobby ? room.lobby.copiedShields === true : true,
+    skillTargets: room.lobby ? room.lobby.skillTargets === true : true,
+    auctionRule: room.lobby ? (room.lobby.auctionRule ?? "classic") : "quick",
     chanceRule: room.lobby?.chanceRule ?? "reworked",
     resortFestivals: room.lobby ? resortFestivals(room.lobby) : false,
     escapeCard: room.lobby ? room.lobby.escapeCard === true : true,
@@ -3394,7 +3286,10 @@ function App() {
               type="button"
               className="text-button help-button"
               aria-label={t("Comment jouer", "How to play", "Cách chơi")}
-              onClick={() => setHelpOpen(true)}
+              onClick={() => {
+                setHelpLoaded(true);
+                setHelpOpen(true);
+              }}
             >
               <Icon name="book" size={18} />
               <span>{t("Comment jouer", "How to play", "Cách chơi")}</span>
@@ -3696,7 +3591,47 @@ function App() {
               onAddLocal={room.addLocal}
               onRemoveLocal={room.removeLocal}
               onTransferHost={room.transferHost}
+              onKick={room.kick}
             />
+            {room.kickNotice &&
+              leader &&
+              room.lobby &&
+              room.lobby.status === "lobby" &&
+              !room.lobby.locked && (
+                <div className="kick-rejoin-notice" role="status">
+                  <span>
+                    {t(
+                      "Ce joueur peut rejoindre tant que la salle est ouverte.",
+                      "That player can rejoin while the room is unlocked.",
+                      "Người vừa bị kích vẫn có thể vào lại khi phòng chưa khóa.",
+                    )}
+                  </span>
+                  <div className="kick-rejoin-actions">
+                    <ActionButton
+                      type="button"
+                      className="button secondary kick-lock-button"
+                      disabled={roomOffline || room.pending}
+                      onClick={() => {
+                        room.lock(true);
+                      }}
+                    >
+                      {t("Verrouiller", "Lock room", "Khóa phòng")}
+                    </ActionButton>
+                    <button
+                      type="button"
+                      className="kick-notice-dismiss"
+                      aria-label={t(
+                        "Fermer l'avis",
+                        "Dismiss notice",
+                        "Đóng thông báo",
+                      )}
+                      onClick={room.dismissKickNotice}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
             <WaitingRoom
               lobby={room.lobby}
               leader={leader}
@@ -3871,7 +3806,10 @@ function App() {
           copiedWatch={copiedWatch}
           copyWatch={copyWatch}
           onLeave={() => void leave()}
-          onHelp={() => setHelpOpen(true)}
+          onHelp={() => {
+            setHelpLoaded(true);
+            setHelpOpen(true);
+          }}
           debug={debug}
           cloudflarePing={cloudflarePing}
         />
@@ -3976,12 +3914,16 @@ function App() {
           </button>
         </div>
       )}
-      <Help
-        open={helpOpen}
-        onClose={() => setHelpOpen(false)}
-        mode={config.randomnessMode}
-        config={game?.config ?? previewConfig}
-      />
+      {helpLoaded && (
+        <Suspense fallback={null}>
+          <HelpDialog
+            open={helpOpen}
+            onClose={() => setHelpOpen(false)}
+            mode={config.randomnessMode}
+            config={game?.config ?? previewConfig}
+          />
+        </Suspense>
+      )}
       {!credentials && welcomeCharacterOpen && (
         <SceneBoundary
           fallback={

@@ -1448,7 +1448,7 @@ test("four-seat UI, settings, legal roll, inspection and refresh", async ({
   await expectDiceHelp(page.locator(".help-dialog"));
   await expect(page.locator(".dice-explanation-link")).toHaveCount(1);
   await page.getByRole("button", { name: "C’est parti" }).click();
-  await expect(page.locator("dialog")).not.toBeVisible();
+  await expect(page.locator("dialog:visible")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

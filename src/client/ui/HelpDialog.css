@@ -1,0 +1,175 @@
+dialog.help-dialog {
+  width: min(720px, calc(100vw - 28px));
+  max-height: calc(100svh - 32px);
+  padding: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.help-dialog .help-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 28px 14px;
+  background: var(--paper);
+  border-bottom: 1px solid #d5e2e1;
+}
+
+.help-dialog .help-top .icon-button {
+  flex-shrink: 0;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.help-dialog .help-body {
+  padding: 16px 28px 28px;
+}
+
+.help-dialog .help-lead {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+  color: #4d6968;
+}
+
+.help-dialog .help-card-shortcut {
+  margin-top: 10px;
+}
+
+.help-dialog .rules-list {
+  margin: 20px 0 24px;
+  gap: 16px;
+}
+
+.help-dialog .rules-list li {
+  display: grid;
+  gap: 6px;
+}
+
+.help-dialog .rules-list .help-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  list-style: disc;
+  counter-reset: none;
+}
+
+.help-dialog .rules-list .help-bullets li {
+  display: list-item;
+  padding-left: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #365254;
+}
+
+.help-dialog .rules-list .help-bullets li::before {
+  content: none;
+}
+
+.help-dialog .rules-list span {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.help-dialog .help-note {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #546e70;
+}
+
+.help-dialog .help-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  margin: 20px -28px -28px;
+  padding: 14px 28px 18px;
+  background: var(--paper);
+  border-top: 1px solid #d5e2e1;
+}
+
+.help-dialog .help-footer .button {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  dialog.help-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 14px;
+  }
+
+  .help-dialog .help-top {
+    padding: 14px 16px 12px;
+  }
+
+  .help-dialog .help-top h2 {
+    font-size: 24px;
+  }
+
+  .help-dialog .help-body {
+    padding: 14px 16px 20px;
+  }
+
+  .help-dialog .rules-list {
+    margin: 16px 0 20px;
+    gap: 14px;
+  }
+
+  .help-dialog .rules-list li {
+    padding-left: 29px;
+  }
+
+  .help-dialog .rules-list .help-bullets {
+    padding-left: 16px;
+  }
+
+  .help-dialog .rules-list .help-bullets li {
+    padding-left: 0;
+    font-size: 12.5px;
+  }
+
+  .help-dialog .rules-list span {
+    font-size: 12.5px;
+  }
+
+  .help-dialog .help-footer {
+    margin: 16px -16px -20px;
+    padding: 12px 16px 14px;
+  }
+
+  .help-dialog .help-footer .button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 1050px) and (max-height: 520px) {
+  dialog.help-dialog {
+    max-height: calc(100dvh - 12px);
+  }
+
+  .help-dialog .help-top {
+    padding: 10px 18px;
+  }
+
+  .help-dialog .help-top h2 {
+    font-size: 22px;
+  }
+
+  .help-dialog .help-body {
+    padding: 12px 18px 18px;
+  }
+
+  .help-dialog .help-footer {
+    margin: 14px -18px -18px;
+    padding: 10px 18px 12px;
+  }
+}

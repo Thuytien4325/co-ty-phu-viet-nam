@@ -39,6 +39,7 @@ function storageKey() {
 }
 
 const REJECT_REASON_TABLE = `
+not-kickable|Ce joueur ne peut pas être exclu de cette place.|That player cannot be removed from this seat.|Không thể kích người chơi ở ghế này.
 game-paused|La partie est en pause. Reprenez-la depuis le menu pause.|The game is paused. Resume it from the pause menu.
 pause-cooldown|La salle peut demander une pause toutes les 5 minutes. Le menu indique le temps restant.|The room can request a pause every 5 minutes. The menu shows the time remaining.
 decision-expired|Le temps de décision est écoulé. Le jeu applique le choix automatique.|The decision time has expired. The game applies the automatic choice.
@@ -63,13 +64,16 @@ incompatible-saved-match|Cette partie sauvegardée utilise une version incompati
 illegal-action|Ce choix n’est plus disponible. Vérifiez les actions proposées.|This choice is no longer available. Check the available actions.
 `.trim();
 
-const REJECT_REASONS: ReadonlyMap<string, readonly [string, string]> = new Map(
-  REJECT_REASON_TABLE.split("\n").flatMap((line) => {
-    const [keys = "", fr = "", en = ""] = line.split("|");
-    const entry: readonly [string, string] = [fr, en];
-    return keys.split(",").map((key) => [key, entry] as const);
-  }),
-);
+const REJECT_REASONS: ReadonlyMap<string, readonly [string, string, string?]> =
+  new Map(
+    REJECT_REASON_TABLE.split("\n").flatMap((line) => {
+      const [keys = "", fr = "", en = "", vi] = line.split("|");
+      const entry: readonly [string, string, string?] = vi
+        ? [fr, en, vi]
+        : [fr, en];
+      return keys.split(",").map((key) => [key, entry] as const);
+    }),
+  );
 export type Connection = "connecting" | "online" | "reconnecting" | "offline";
 
 export function readCredentials(): RoomCredentials | null {
@@ -141,7 +145,154 @@ export function spectatorCredentials(roomCode: string): RoomCredentials {
   return { roomCode, seat: null, token: "" };
 }
 
-export function useRoom(credentials: RoomCredentials | null) {
+export type KickNoticeState = {
+  pendingId: string | null;
+  pendingRemote: boolean;
+  visible: boolean;
+};
+
+export const INITIAL_KICK_NOTICE: KickNoticeState = {
+  pendingId: null,
+  pendingRemote: false,
+  visible: false,
+};
+
+export type KickNoticeEvent =
+  | { type: "sent"; id: string; remote: boolean }
+  | {
+      type: "ack";
+      id: string;
+      lobby: Pick<LobbyState, "status" | "locked"> | null;
+    }
+  | { type: "reject"; id: string }
+  | { type: "timeout" }
+  | { type: "reset" }
+  | {
+      type: "lobby";
+      lobby: Pick<LobbyState, "status" | "locked" | "hostSeat"> | null;
+      ownSeat: Seat | null;
+    }
+  | { type: "dismiss" };
+
+export function kickNoticeEventForWelcome(
+  resynced: boolean,
+  lobby: Pick<LobbyState, "status" | "locked" | "hostSeat">,
+  ownSeat: Seat | null,
+): KickNoticeEvent {
+  return resynced ? { type: "reset" } : { type: "lobby", lobby, ownSeat };
+}
+
+export function reduceKickNotice(
+  state: KickNoticeState,
+  event: KickNoticeEvent,
+): KickNoticeState {
+  switch (event.type) {
+    case "sent":
+      return { ...state, pendingId: event.id, pendingRemote: event.remote };
+    case "ack":
+      if (event.id !== state.pendingId) return state;
+      return {
+        pendingId: null,
+        pendingRemote: false,
+        visible:
+          state.visible ||
+          Boolean(
+            state.pendingRemote &&
+              event.lobby?.status === "lobby" &&
+              !event.lobby.locked,
+          ),
+      };
+    case "reject":
+      if (event.id !== state.pendingId) return state;
+      return { ...state, pendingId: null, pendingRemote: false };
+    case "timeout":
+      return { ...state, pendingId: null, pendingRemote: false };
+    case "reset":
+      return INITIAL_KICK_NOTICE;
+    case "lobby":
+      if (
+        event.lobby?.status !== "lobby" ||
+        event.lobby.locked ||
+        event.lobby.hostSeat !== event.ownSeat
+      )
+        return { ...state, visible: false };
+      return state;
+    case "dismiss":
+      return { ...state, visible: false };
+  }
+}
+
+export function handleRoomSocketClose(
+  event: { code: number; reason: string },
+  options: {
+    leavingRequest: boolean;
+    updateConnection: (value: Connection) => void;
+    setError: (message: string | null) => void;
+    onRemoved?: (reason: string) => void;
+  },
+): boolean {
+  if (
+    event.code !== 1008 &&
+    event.code !== 4003 &&
+    event.reason !== "Watching closed" &&
+    event.reason !== "Room expired"
+  )
+    return false;
+  if (event.code === 4003 && event.reason === "Removed from room") {
+    forgetCredentials();
+    options.updateConnection("offline");
+    options.onRemoved?.(
+      translate(
+        "Vous avez été exclu du salon par le chef de salle.",
+        "You were removed from the lobby by the room leader.",
+        "Bạn đã bị chủ phòng kích khỏi phòng chờ.",
+      ),
+    );
+    return true;
+  }
+  options.updateConnection("offline");
+  // The leave response may arrive after the server closes our socket.
+  if (event.reason === "Left room" && options.leavingRequest) return true;
+  options.setError(
+    event.reason === "Watching closed"
+      ? translate(
+          "Le chef de salle a fermé l’accès spectateur.",
+          "The room leader closed spectating.",
+          "Chủ phòng đã tắt chế độ xem trận.",
+        )
+      : event.reason === "Left room"
+        ? translate(
+            "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
+            "You left this room from another tab. Return to the home screen to join a room.",
+            "Bạn đã rời phòng từ thẻ trình duyệt khác.",
+          )
+        : event.reason === "Room expired"
+          ? translate(
+              "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
+              "This room has expired. Return to the home screen to create a game.",
+              "Phòng đã hết hạn. Hãy về trang chủ.",
+            )
+          : event.code === 4003
+            ? translate(
+                "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
+                "The room leader did not let you in. Return to the home screen to join another game.",
+                "Chủ phòng đã từ chối yêu cầu tham gia.",
+              )
+            : translate(
+                "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
+                "The room refused the connection. Refresh the page or return to the home screen.",
+                "Phòng từ chối kết nối. Hãy tải lại trang.",
+              ),
+  );
+  return true;
+}
+
+export function useRoom(
+  credentials: RoomCredentials | null,
+  onRemoved?: (reason: string) => void,
+) {
+  const onRemovedRef = useRef(onRemoved);
+  onRemovedRef.current = onRemoved;
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const finishReaction = useCallback(
     (id: string) => setReactions((events) => events.filter((e) => e.id !== id)),
@@ -166,6 +317,15 @@ export function useRoom(credentials: RoomCredentials | null) {
     return () => clearTimeout(timer);
   }, [chatLimited]);
   const [lobby, setLobby] = useState<LobbyState | null>(null);
+  const lobbyRef = useRef<LobbyState | null>(null);
+  const youRef = useRef<RoomIdentity | null>(null);
+  const kickNoticeRef = useRef<KickNoticeState>(INITIAL_KICK_NOTICE);
+  const [kickNotice, setKickNotice] = useState(false);
+  const dispatchKickNotice = useCallback((event: KickNoticeEvent) => {
+    const next = reduceKickNotice(kickNoticeRef.current, event);
+    kickNoticeRef.current = next;
+    setKickNotice(next.visible);
+  }, []);
   const [you, setYou] = useState<RoomIdentity | null>(null);
   const [connection, setConnection] = useState<Connection>("offline");
   const [error, setError] = useState<string | null>(null);
@@ -224,6 +384,8 @@ export function useRoom(credentials: RoomCredentials | null) {
     }
     if (!credentials) {
       syncColors([]);
+      lobbyRef.current = null;
+      youRef.current = null;
       setLobby(null);
       setYou(null);
       debugController.setSocket(null);
@@ -232,6 +394,7 @@ export function useRoom(credentials: RoomCredentials | null) {
       setRandomness(null);
       setPendingOp(null);
       pendingId.current = null;
+      dispatchKickNotice({ type: "reset" });
       return;
     }
     let disposed = false;
@@ -300,7 +463,7 @@ export function useRoom(credentials: RoomCredentials | null) {
         }
         if (!welcomed && message.type !== "welcome") return;
         switch (message.type) {
-          case "welcome":
+          case "welcome": {
             if (message.protocolVersion !== PROTOCOL_VERSION) {
               incompatible = true;
               setError(
@@ -313,6 +476,7 @@ export function useRoom(credentials: RoomCredentials | null) {
               ws.close();
               return;
             }
+            const resynced = !welcomed || syncing;
             welcomed = true;
             syncing = false;
             attempt = 0;
@@ -322,9 +486,11 @@ export function useRoom(credentials: RoomCredentials | null) {
             setError(null);
             sequence.current = message.seq;
             syncColors(message.lobby.seats);
+            lobbyRef.current = message.lobby;
             setLobby(message.lobby);
             // A waiting member can be welcomed again into a seat, and the
             // leader's return to the lobby welcomes everyone without a game.
+            youRef.current = message.you;
             setYou(message.you);
             setRandomness(
               message.snapshot?.status === "finished"
@@ -334,8 +500,16 @@ export function useRoom(credentials: RoomCredentials | null) {
             director.reset(message.snapshot);
             setPendingOp(null);
             pendingId.current = null;
+            dispatchKickNotice(
+              kickNoticeEventForWelcome(
+                resynced,
+                message.lobby,
+                message.you.seat,
+              ),
+            );
             if (requestTimer.current) clearTimeout(requestTimer.current);
             break;
+          }
           case "room-diagnostics":
             debugController.receiveDiagnostics(ws, message.value);
             break;
@@ -357,8 +531,14 @@ export function useRoom(credentials: RoomCredentials | null) {
               setRandomness(null);
             break;
           case "lobby":
+            lobbyRef.current = message.lobby;
             syncColors(message.lobby.seats);
             setLobby(message.lobby);
+            dispatchKickNotice({
+              type: "lobby",
+              lobby: message.lobby,
+              ownSeat: youRef.current?.seat ?? null,
+            });
             break;
           case "randomness":
             setRandomness(message);
@@ -370,6 +550,11 @@ export function useRoom(credentials: RoomCredentials | null) {
               setPendingOp(null);
               if (requestTimer.current) clearTimeout(requestTimer.current);
             }
+            dispatchKickNotice(
+              message.type === "ack"
+                ? { type: "ack", id: message.id, lobby: lobbyRef.current }
+                : { type: "reject", id: message.id },
+            );
             if (message.type === "reject") {
               const knownReason = REJECT_REASONS.get(message.reason);
               setError(
@@ -443,52 +628,20 @@ export function useRoom(credentials: RoomCredentials | null) {
         if (requestTimer.current) clearTimeout(requestTimer.current);
         setPendingOp(null);
         pendingId.current = null;
+        dispatchKickNotice({ type: "reset" });
         if (incompatible) {
           updateConnection("offline");
           return;
         }
         if (
-          event.code === 1008 ||
-          event.code === 4003 ||
-          event.reason === "Watching closed" ||
-          event.reason === "Room expired"
-        ) {
-          updateConnection("offline");
-          // The leave response may arrive after the server closes our socket.
-          if (event.reason === "Left room" && leavingRequest.current) return;
-          setError(
-            event.reason === "Watching closed"
-              ? translate(
-                  "Le chef de salle a fermé l’accès spectateur.",
-                  "The room leader closed spectating.",
-                  "Chủ phòng đã tắt chế độ xem trận.",
-                )
-              : event.reason === "Left room"
-                ? translate(
-                    "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
-                    "You left this room from another tab. Return to the home screen to join a room.",
-                    "Bạn đã rời phòng từ thẻ trình duyệt khác.",
-                  )
-                : event.reason === "Room expired"
-                  ? translate(
-                      "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
-                      "This room has expired. Return to the home screen to create a game.",
-                      "Phòng đã hết hạn. Hãy về trang chủ.",
-                    )
-                  : event.code === 4003
-                    ? translate(
-                        "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
-                        "The room leader did not let you in. Return to the home screen to join another game.",
-                        "Chủ phòng đã từ chối yêu cầu tham gia.",
-                      )
-                    : translate(
-                        "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
-                        "The room refused the connection. Refresh the page or return to the home screen.",
-                        "Phòng từ chối kết nối. Hãy tải lại trang.",
-                      ),
-          );
+          handleRoomSocketClose(event, {
+            leavingRequest: leavingRequest.current,
+            updateConnection,
+            setError,
+            onRemoved: (reason) => onRemovedRef.current?.(reason),
+          })
+        )
           return;
-        }
         attempt += 1;
         updateConnection(attempt > 5 ? "offline" : "reconnecting");
         if (attempt <= 5)
@@ -501,7 +654,7 @@ export function useRoom(credentials: RoomCredentials | null) {
             translate(
               "La salle ne répond pas. Reconnectez-vous ou revenez à l’accueil.",
               "The room is not responding. Reconnect or return to the home screen.",
-              "Phòng không phản hồi. Đang kết nối lại…",
+              "Phòng không phản hồi. Hãy kết nối lại hoặc quay về trang chủ.",
             ),
           );
       });
@@ -526,7 +679,7 @@ export function useRoom(credentials: RoomCredentials | null) {
       dispose();
       if (disconnect.current === dispose) disconnect.current = null;
     };
-  }, [credentials, retry, debugController]);
+  }, [credentials, retry, debugController, dispatchKickNotice]);
 
   async function leave(): Promise<boolean> {
     if (leavingRequest.current) return false;
@@ -536,6 +689,8 @@ export function useRoom(credentials: RoomCredentials | null) {
       disconnect.current?.();
       setConnection("offline");
       debugController.setConnection("offline");
+      youRef.current = null;
+      dispatchKickNotice({ type: "reset" });
       return true;
     }
     leavingRequest.current = true;
@@ -566,6 +721,8 @@ export function useRoom(credentials: RoomCredentials | null) {
       debugController.setConnection("offline");
       setPendingOp(null);
       pendingId.current = null;
+      youRef.current = null;
+      dispatchKickNotice({ type: "reset" });
       setError(null);
       return true;
     } catch {
@@ -610,6 +767,7 @@ export function useRoom(credentials: RoomCredentials | null) {
       requestTimer.current = setTimeout(() => {
         pendingId.current = null;
         setPendingOp(null);
+        dispatchKickNotice({ type: "timeout" });
         setError(
           translate(
             "Votre choix n’a pas été confirmé. La salle est actualisée ; vérifiez le plateau avant de rejouer.",
@@ -633,6 +791,8 @@ export function useRoom(credentials: RoomCredentials | null) {
     randomness,
     pending,
     pendingOp,
+    kickNotice,
+    dismissKickNotice: () => dispatchKickNotice({ type: "dismiss" }),
     leaving,
     leave,
     roomDebug,
@@ -685,6 +845,18 @@ export function useRoom(credentials: RoomCredentials | null) {
       lobbyOp({ type: "add-local", seat, name }),
     removeLocal: (seat: Seat) => lobbyOp({ type: "remove-local", seat }),
     transferHost: (seat: Seat) => lobbyOp({ type: "transfer-host", seat }),
+    kick: (seat: Seat) => {
+      const id = crypto.randomUUID();
+      const sent = send({ type: "lobby", id, op: { type: "kick", seat } });
+      if (sent) {
+        const target = lobbyRef.current?.seats.find((s) => s.seat === seat);
+        const remote = Boolean(
+          target && target.control === "human" && target.controller === null,
+        );
+        dispatchKickNotice({ type: "sent", id, remote });
+      }
+      return sent;
+    },
     lock: (locked: boolean) => lobbyOp({ type: "lock", locked }),
     admit: (member: string) => lobbyOp({ type: "admit", member }),
     deny: (member: string) => lobbyOp({ type: "deny", member }),

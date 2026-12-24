@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  BAD_CHANCE_CARDS,
+  chanceDeck,
   createGame,
   DEFAULT_GAME_CONFIG,
   type GameConfig,
@@ -7,6 +9,8 @@ import {
 } from "../../shared/engine/index.js";
 import { setLocale } from "../i18n.js";
 import {
+  CHANCE_CARD_POLARITY,
+  chanceDeckSummary,
   describeCard,
   describeChanceCard,
   describeChanceCardDetails,
@@ -252,4 +256,187 @@ describe("luck-card descriptions without a draw", () => {
       }
     },
   );
+});
+
+describe("chanceDeckSummary", () => {
+  it("reports exact counts and percentages across all reworked deck combinations", () => {
+    const cases = [
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: false,
+          trollChance: false,
+        },
+        expected: {
+          unique: 25,
+          total: 36,
+          beneficial: 18,
+          chaotic: 0,
+          adverse: 18,
+          beneficialPct: 50,
+          chaoticPct: 0,
+          adversePct: 50,
+        },
+      },
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: true,
+          trollChance: false,
+        },
+        expected: {
+          unique: 37,
+          total: 48,
+          beneficial: 28,
+          chaotic: 0,
+          adverse: 20,
+          beneficialPct: 58.3,
+          chaoticPct: 0,
+          adversePct: 41.7,
+        },
+      },
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: false,
+          trollChance: true,
+        },
+        expected: {
+          unique: 45,
+          total: 56,
+          beneficial: 27,
+          chaotic: 6,
+          adverse: 23,
+          beneficialPct: 48.2,
+          chaoticPct: 10.7,
+          adversePct: 41.1,
+        },
+      },
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: true,
+          trollChance: true,
+        },
+        expected: {
+          unique: 57,
+          total: 68,
+          beneficial: 37,
+          chaotic: 6,
+          adverse: 25,
+          beneficialPct: 54.4,
+          chaoticPct: 8.8,
+          adversePct: 36.8,
+        },
+      },
+    ];
+
+    for (const { config, expected } of cases) {
+      const summary = chanceDeckSummary(config);
+      expect(summary).toEqual(expected);
+      expect(summary.beneficial + summary.chaotic + summary.adverse).toBe(
+        summary.total,
+      );
+      expect(summary.total).toBe(chanceDeck(config).length);
+    }
+  });
+
+  it("reports exact counts for legacy original decks and ignores reworked flags", () => {
+    const cases = [
+      {
+        config: {
+          chanceRule: "original" as const,
+          escapeCard: false,
+        },
+        expected: {
+          unique: 16,
+          total: 16,
+          beneficial: 11,
+          chaotic: 0,
+          adverse: 5,
+          beneficialPct: 68.8,
+          chaoticPct: 0,
+          adversePct: 31.3,
+        },
+      },
+      {
+        config: {
+          chanceRule: "original" as const,
+          escapeCard: true,
+        },
+        expected: {
+          unique: 17,
+          total: 17,
+          beneficial: 12,
+          chaotic: 0,
+          adverse: 5,
+          beneficialPct: 70.6,
+          chaoticPct: 0,
+          adversePct: 29.4,
+        },
+      },
+      {
+        config: {
+          chanceRule: "original" as const,
+          escapeCard: false,
+          marketEvents: true,
+          trollChance: true,
+        },
+        expected: {
+          unique: 16,
+          total: 16,
+          beneficial: 11,
+          chaotic: 0,
+          adverse: 5,
+          beneficialPct: 68.8,
+          chaoticPct: 0,
+          adversePct: 31.3,
+        },
+      },
+    ];
+
+    for (const { config, expected } of cases) {
+      const summary = chanceDeckSummary(config);
+      expect(summary).toEqual(expected);
+      expect(summary.beneficial + summary.chaotic + summary.adverse).toBe(
+        summary.total,
+      );
+      expect(summary.total).toBe(chanceDeck(config).length);
+    }
+  });
+
+  it("explains both round and lap limits for Power Cut when roundPowerCut is enabled", () => {
+    const config = { ...DEFAULT_GAME_CONFIG, roundPowerCut: true };
+    setLocale("vi");
+    const vi = describeChanceCard("Power Cut", config);
+    expect(vi.text).toContain("3 vòng bàn");
+    expect(vi.text).toContain("Xuất phát");
+    expect(vi.text).toContain("đến trước");
+
+    setLocale("en");
+    const en = describeChanceCard("Power Cut", config);
+    expect(en.text).toContain("3 rounds");
+    expect(en.text).toContain("Start");
+    expect(en.text).toContain("whichever comes first");
+
+    setLocale("fr");
+    const fr = describeChanceCard("Power Cut", config);
+    expect(fr.text).toContain("3 manches");
+    expect(fr.text).toContain("départ");
+    expect(fr.text).toContain("première échéance");
+  });
+
+  it("classifies Dawn Karaoke as beneficial, redistribution/blackout cards as chaotic, and matches BAD_CHANCE_CARDS", () => {
+    expect(CHANCE_CARD_POLARITY["Dawn Karaoke"]).toBe("beneficial");
+    expect(CHANCE_CARD_POLARITY["Neighbor's Kid"]).toBe("chaotic");
+    expect(CHANCE_CARD_POLARITY["Blackout Hood"]).toBe("chaotic");
+    expect(CHANCE_CARD_POLARITY["Fake Robin Hood"]).toBe("chaotic");
+    for (const card of BAD_CHANCE_CARDS) {
+      expect(CHANCE_CARD_POLARITY[card]).toBe("adverse");
+    }
+  });
 });

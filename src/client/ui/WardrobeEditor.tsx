@@ -138,7 +138,8 @@ export function ChooseLookDialog({
     setClearStoredCustom(false);
   }, [isDeviceSeat]);
   function handleClose() {
-    if (closedRef.current) return;
+    // Ignore a queued close event from StrictMode's cleanup after remounting.
+    if (closedRef.current || ref.current?.open) return;
     closedRef.current = true;
     resetStaged();
     onClose();

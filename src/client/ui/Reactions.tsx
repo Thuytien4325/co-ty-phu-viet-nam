@@ -258,7 +258,9 @@ export function ReactionPicker({
                 data-reaction={kind}
                 disabled={disabled}
                 onClick={() => {
-                  menu.current?.hidePopover();
+                  try {
+                    menu.current?.hidePopover?.();
+                  } catch {}
                   send(seat, kind);
                 }}
               >
@@ -284,19 +286,43 @@ export function ReactionFlight({
   const flight = useRef<HTMLDivElement>(null),
     impact = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const center = (n: Seat) =>
-      document
-        .querySelector(`.player-card[data-seat="${n}"] .player-avatar`)
-        ?.getBoundingClientRect();
-    const a = center(event.seat),
-      b = center(event.target),
+    const targetElement = (n: Seat): HTMLElement | null => {
+      const avatar = document.querySelector<HTMLElement>(
+        `.player-card[data-seat="${n}"] .player-avatar`,
+      );
+      if (avatar) {
+        const rect = avatar.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return avatar;
+      }
+      const card = document.querySelector<HTMLElement>(
+        `.player-card[data-seat="${n}"]`,
+      );
+      if (card) {
+        const rect = card.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return card;
+      }
+      return null;
+    };
+    const fromEl = targetElement(event.seat),
+      portrait = targetElement(event.target),
+      a = fromEl?.getBoundingClientRect(),
+      b = portrait?.getBoundingClientRect(),
       node = flight.current,
       hit = impact.current;
     const mark = hit?.querySelector<SVGElement>(".reaction-hit-art");
-    const portrait = document.querySelector<HTMLElement>(
-      `.player-card[data-seat="${event.target}"] .player-avatar`,
-    );
-    if (!a || !b || !node || !hit || !mark || !portrait) {
+    if (
+      !a ||
+      !b ||
+      a.width === 0 ||
+      a.height === 0 ||
+      b.width === 0 ||
+      b.height === 0 ||
+      !node ||
+      !hit ||
+      !mark ||
+      !fromEl ||
+      !portrait
+    ) {
       finish(event.id);
       return;
     }
@@ -337,7 +363,7 @@ export function ReactionFlight({
     const victim = event.reflected
       ? (document.querySelector<HTMLElement>(
           `.player-card[data-seat="${event.seat}"] .player-avatar`,
-        ) ?? portrait)
+        ) ?? fromEl)
       : portrait;
     const ms = partyDuration(event.kind);
     const duration =
@@ -385,7 +411,9 @@ export function ReactionFlight({
       ),
     );
     hit.style.transform = `translate(${endX}px,${endY}px)`;
-    const extent = Math.max(60, b.width) * (event.kind === "bomb" ? 1.5 : 1.18);
+    const extent =
+      Math.max(60, Math.min(b.width, 92)) *
+      (event.kind === "bomb" ? 1.5 : 1.18);
     mark.style.width = mark.style.height = `${extent}px`;
     mark.style.left = mark.style.top = `${-extent / 2}px`;
     const hard = event.kind === "brick" || event.kind === "bomb";

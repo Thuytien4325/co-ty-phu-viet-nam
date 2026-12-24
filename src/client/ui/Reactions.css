@@ -27,6 +27,19 @@
   background: #15566a;
   transform: scale(1.15);
 }
+@media (min-width: 1051px) {
+  .player-card:is(
+      [data-seat="2"],
+      [data-seat="3"],
+      [data-seat="5"],
+      [data-seat="7"]
+    )
+    .reaction-avatar
+    > span {
+    right: auto;
+    left: -4px;
+  }
+}
 .reaction-menu {
   position: fixed;
   inset: auto auto 127px 14px;
@@ -57,7 +70,7 @@
 .reaction-menu > div {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  gap: 6px;
 }
 .reaction-menu button {
   border: none;
@@ -65,7 +78,7 @@
   align-items: center;
   flex-direction: column;
   gap: 4px;
-  padding: 6px 2px;
+  padding: 7px 4px;
   background: #f1f4eb;
   border-radius: 10px;
   color: #173f4f;

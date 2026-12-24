@@ -30,6 +30,7 @@ export default defineConfig({
         "settings-help.spec.ts",
         "network-flow.spec.ts",
         "language-flow.spec.ts",
+        "layout-polish.spec.ts",
         "pause-menu.spec.ts",
         "invitation-flow.spec.ts",
         "sale-flow.spec.ts",

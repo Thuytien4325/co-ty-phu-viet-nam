@@ -579,6 +579,12 @@
   color: #173b45;
   filter: none;
 }
+.game-shell
+  .flat-board[data-sale-active="true"]
+  button[data-sale="true"][aria-pressed="true"] {
+  background: #f8db9b;
+  outline-color: #c29336;
+}
 
 @media (max-height: 780px) and (min-width: 900px) {
   .decision-popup-inner {
@@ -669,11 +675,12 @@
   (max-height: 540px) and (orientation: landscape) {
   .decision-popup.decision-panel {
     width: min(560px, calc(100vw - 24px));
-    max-height: calc(100dvh - 20px);
-    overflow-y: auto;
+    overflow: visible;
   }
   .decision-popup-inner {
     padding: 22px 16px 14px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
   }
   .decision-popup-story {
     margin: 4px 0;
@@ -933,6 +940,23 @@
   color: #fffaf0;
   border-radius: 12px;
   box-shadow: 0 4px 0 #0d242b;
+}
+
+.skill-cooldown-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.skill-cooldown-badge {
+  background: #172736;
+  color: #ffd043;
+  border: 1px solid #ffd04388;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
 }
 
 @media (max-width: 899px) {

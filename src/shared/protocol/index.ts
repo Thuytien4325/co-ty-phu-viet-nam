@@ -15,12 +15,13 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
+// Version 14 adds lobby kick.
 // Version 13 adds optional GLB character selection.
 // Version 12 adds read-only spectators, chat and cheers to version 11 rooms.
 // Version 11 extends seats and tiles and adds synchronized character choices.
 // Version 10 adds the public PurchaseUnaffordable notice; version 9 added
 // per-bot lobby choices and frozen player difficulty. Stale clients reload.
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 export const GlbIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-_]{0,63}$/);
 export const RoomCodeSchema = z
   .string()
@@ -237,6 +238,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
           .strict(),
         z.object({ type: z.literal("remove-local"), seat }).strict(),
         z.object({ type: z.literal("transfer-host"), seat }).strict(),
+        z.object({ type: z.literal("kick"), seat }).strict(),
         z.object({ type: z.literal("lock"), locked: z.boolean() }).strict(),
         z.object({ type: z.literal("admit"), member: MemberIdSchema }).strict(),
         z.object({ type: z.literal("deny"), member: MemberIdSchema }).strict(),
@@ -287,6 +289,7 @@ export type LobbyOp =
   | { type: "add-local"; seat: Seat; name: string }
   | { type: "remove-local"; seat: Seat }
   | { type: "transfer-host"; seat: Seat }
+  | { type: "kick"; seat: Seat }
   | { type: "lock"; locked: boolean }
   | { type: "admit"; member: string }
   | { type: "deny"; member: string }
@@ -355,6 +358,18 @@ export type LobbyState = {
   readonly hotelPurchaseRule: "staged-hotels" | "legacy-lap";
   readonly sellBackPercent: 50 | 100;
   /** Omitted by older servers; those rooms end a forced sale at zero cash. */
+  readonly taiXiuTile?: boolean;
+  readonly roundPowerCut?: boolean;
+  readonly skillCards?: boolean;
+  readonly activeSkills?: boolean;
+  readonly trollSkills?: boolean;
+  readonly trollScaleRule?: "50-400";
+  readonly disasterRules?: boolean;
+  readonly huntRules?: boolean;
+  readonly partyRules?: boolean;
+  readonly copiedShields?: boolean;
+  readonly skillTargets?: boolean;
+  readonly auctionRule?: "quick" | "classic";
   readonly trollChance?: boolean;
   readonly marketEvents?: boolean;
   readonly sellBeyondDebt?: boolean;

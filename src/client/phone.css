@@ -37,7 +37,11 @@
   .look-dialog select {
     font-size: 16px;
   }
-  .lobby-shell .welcome-grid,
+  .lobby-shell .welcome-grid {
+    padding: 8px 14px 24px;
+    margin: 0 auto;
+    gap: 18px;
+  }
   .lobby-shell .room-lobby {
     padding: 8px 14px 24px;
     margin: 0 auto;
@@ -58,6 +62,12 @@
   .lobby-shell .travel-stamp {
     margin-bottom: 4px;
   }
+  .lobby-shell .room-lobby-main .travel-stamp {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 8px;
+  }
   .lobby-shell .welcome-intro {
     margin: 6px 0 12px;
     font-size: 13px;
@@ -66,12 +76,15 @@
   .welcome-copy .map-choice {
     min-width: 0;
     margin: 10px 0;
-    gap: 5px;
+    gap: 8px;
+  }
+  .welcome-copy fieldset.map-choice {
+    margin: 10px 0 12px;
   }
   .welcome-copy .map-choice button {
-    padding: 6px 2px;
+    padding: 6px 4px;
     min-height: 42px;
-    font-size: clamp(11px, 3.15vw, 14px);
+    font-size: clamp(11px, 3.15vw, 13.5px);
   }
   .lobby-shell .welcome-world {
     margin: 0;
@@ -81,10 +94,10 @@
     gap: 12px;
   }
   .welcome-quick-settings {
-    padding: 16px;
+    padding: 14px 16px;
   }
   .welcome-quick-settings .room-settings-main {
-    gap: 12px;
+    gap: 14px 12px;
   }
   .lobby-shell .room-lobby-main .room-code-block {
     gap: 8px;
@@ -95,33 +108,35 @@
     letter-spacing: 0.05em;
   }
   .room-code-block .button {
-    max-width: 48%;
-    padding: 7px;
+    width: auto;
+    max-width: 58%;
+    white-space: nowrap;
+    padding: 10px 14px;
     min-height: 42px;
   }
   .lobby-seats {
     gap: 9px;
   }
   .lobby-seat.filled {
-    padding: 6px 4px;
-    gap: 3px;
-    min-height: 118px;
+    padding: 24px 6px 8px;
+    gap: 6px;
+    min-height: 124px;
   }
   .lobby-seat.filled > .player-avatar {
-    width: 38px;
-    height: 42px;
+    width: 40px;
+    height: 44px;
     margin: 0;
   }
   .lobby-seat.filled > .seat-choice {
-    min-height: 32px;
-    padding: 4px 7px;
+    min-height: 30px;
+    padding: 4px 8px;
   }
   .lobby-seat.filled > strong {
     font-size: 14px;
   }
   .lobby-seat.filled .seat-remove {
-    width: 34px;
-    height: 34px;
+    width: 28px;
+    height: 28px;
     top: 4px;
     right: 4px;
   }
@@ -134,19 +149,33 @@
   }
   .lobby-shell .room-chat {
     position: absolute;
-    top: 76px;
+    top: 70px;
     bottom: auto;
-    right: 14px;
+    right: max(14px, env(safe-area-inset-right));
     display: flex;
     flex-direction: column-reverse;
     align-items: flex-end;
   }
+  .lobby-shell .room-chat .chat-trigger {
+    min-height: 34px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
   .lobby-shell .look-dialog {
-    width: min(96vw, 405px);
+    width: min(96vw, 660px);
     max-width: 96vw;
-    max-height: 94dvh;
-    padding: 12px;
-    overflow: auto;
+    max-height: calc(100dvh - 24px);
+    padding: 0 14px;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .lobby-shell .look-dialog > div.customize-tabs:not(.player-avatar) {
+    margin: 0 -14px 12px;
+    padding: 12px 14px 10px;
+  }
+  .lobby-shell .look-dialog footer {
+    margin: 12px -14px 0;
+    padding: 10px 14px 14px;
   }
   .look-dialog .ownership-colors {
     padding: 4px 0;
@@ -154,8 +183,8 @@
   .look-dialog > div:not(.player-avatar) {
     flex-wrap: wrap;
   }
-  .look-dialog button:not(.primary) {
-    padding: 7px 5px;
+  .look-dialog button:not(.primary):not(.wardrobe-chip):not(.shuffle-style) {
+    padding: 7px 8px;
   }
   .lobby-shell dialog,
   .game-shell dialog {
@@ -169,7 +198,7 @@
     --roster-rows: 2;
     --seat-height: 44px;
     --seat-gap: 7px;
-    --head: 86px;
+    --head: 88px;
     --foot: 112px;
     --roster-height: calc(
       var(--roster-rows) *
@@ -184,39 +213,56 @@
   }
   .game-shell .match-topbar {
     top: 5px;
-    gap: 6px;
+    gap: 5px;
     height: 32px;
-    padding: 3px 8px;
+    padding: 3px 4px;
+    max-width: calc(100vw - 200px);
+    overflow: hidden;
   }
   .game-shell .match-topbar .brand {
-    font-size: 17px;
-  }
-  .game-shell .match-clock {
     font-size: 14px;
   }
+  .game-shell .match-topbar .brand-mark {
+    display: none;
+  }
+  .game-shell .match-time {
+    gap: 5px;
+    font-size: 10px;
+  }
+  .game-shell .match-clock {
+    font-size: 13px;
+  }
   .game-shell .game-tools {
-    top: 42px;
+    top: 46px;
     gap: 4px;
     max-width: 98vw;
   }
   .game-shell .game-tool-button {
     width: clamp(32px, 10.9vw, 40px);
-    height: 36px;
+    height: 34px;
   }
   .game-shell .weather-label {
     display: flex;
-    top: 8px;
+    top: 6px;
     left: 6px;
-    font-size: 11px;
-    gap: 3px;
+    font-size: 10.5px;
+    gap: 4px;
     padding: 4px 7px;
-    max-width: calc(50% - 80px);
+    max-width: min(86px, calc(50% - 102px));
     line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .game-shell .weather-label svg {
     flex-shrink: 0;
-    width: 17px;
-    height: 17px;
+    width: 14px;
+    height: 14px;
+  }
+  .game-shell .skill-moment-banner {
+    top: calc(var(--head) + var(--roster-height) + 8px);
+    font-size: 12px;
+    padding: 6px 12px;
   }
   .game-shell .player-roster {
     display: grid;
@@ -429,10 +475,17 @@
     max-width: 500px;
   }
   .lobby-shell .welcome-grid {
-    gap: 8px;
+    gap: 10px;
   }
   .welcome-quick-settings .room-setting-bots--compact {
+    grid-column: 1 / -1;
     flex-wrap: wrap;
+  }
+  .welcome-quick-settings .room-setting-heading output {
+    font-size: 20px;
+  }
+  .welcome-quick-settings .room-setting-pill > span {
+    font-size: clamp(13px, 3.5vw, 15px);
   }
   .topbar .brand {
     font-size: clamp(18px, 5.6vw, 25px);
@@ -454,14 +507,22 @@
     text-overflow: ellipsis;
   }
   .lobby-shell .look-dialog {
-    padding: 8px;
+    padding: 0 10px;
+  }
+  .lobby-shell .look-dialog > div.customize-tabs:not(.player-avatar) {
+    margin: 0 -10px 12px;
+    padding: 12px 10px 10px;
+  }
+  .lobby-shell .look-dialog footer {
+    margin: 12px -10px 0;
+    padding: 10px 10px 14px;
   }
 }
 @media (max-width: 1050px) and (max-height: 700px) {
   .game-shell {
     --seat-height: 37px;
     --seat-gap: 5px;
-    --head: 86px;
+    --head: 88px;
     --foot: 94px;
   }
   .game-shell .contextual-action .decision-panel .roll-button {
@@ -486,6 +547,10 @@
   .game-shell .match-topbar {
     left: 6px;
     transform: none;
+    max-width: calc(50vw - 172px);
+  }
+  .game-shell .skill-moment-banner {
+    top: 46px;
   }
   .game-shell .game-tools {
     top: 4px;
@@ -498,7 +563,7 @@
     bottom: 8px;
   }
   .game-shell .contextual-action:has(.roll-control) {
-    bottom: 22px;
+    bottom: 34px;
   }
   .game-shell .contextual-action .throw-strength {
     top: calc(100% + 7px);
@@ -610,7 +675,10 @@
   }
   .lobby-shell .room-chat:has(section) {
     position: fixed;
-    top: 6px;
+    top: auto;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    right: max(14px, env(safe-area-inset-right));
+    z-index: 40;
   }
   .game-shell .room-chat section {
     max-height: calc(100dvh - 64px);
@@ -881,7 +949,7 @@
 }
 @media (max-width: 1050px) and (orientation: portrait) {
   .game-shell {
-    --head: calc(86px + var(--safe-t));
+    --head: calc(88px + var(--safe-t));
   }
   .game-shell .match-topbar {
     top: calc(5px + var(--safe-t));
@@ -906,7 +974,7 @@
     z-index: 8;
   }
   .game-shell .game-tools {
-    top: calc(42px + var(--safe-t));
+    top: calc(45px + var(--safe-t));
   }
   .game-shell .room-chat[data-compact-game="true"] {
     top: calc(4px + var(--safe-t));

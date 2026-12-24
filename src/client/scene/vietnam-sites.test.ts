@@ -2,6 +2,16 @@ import { expect, it } from "vitest";
 import { getBoard } from "../../shared/board/index.js";
 import { tileColor, tileName } from "../ui/board-display.js";
 import { sites } from "../ui/vietnam-sites.js";
+import {
+  buildingBandZ,
+  LOT_DEPTH,
+  LOT_GAP,
+  LOT_WIDTH,
+  screenTop,
+  setBoardLength,
+  visibleFaces,
+} from "./board-layout.js";
+import { monumentFlagSpot } from "./town-layout.js";
 import { siteGeometry } from "./vietnam-sites.js";
 
 it("builds a named miniature for every Vietnamese property in both layouts", () => {
@@ -49,4 +59,52 @@ it("keeps the Concert miniature within the corner footprint", () => {
     stage.getAttribute("color").count,
   );
   stage.dispose();
+});
+
+it("places monumentFlagSpot inside every lot without overlapping BeachUmbrella or Concert marquee", () => {
+  const halfWidth = (LOT_WIDTH - LOT_GAP) / 2;
+  const halfDepth = (LOT_DEPTH - LOT_GAP) / 2;
+  const flagHalfFoot = 0.06;
+  for (const length of [32, 40, 48]) {
+    setBoardLength(length);
+    try {
+      for (let tile = 0; tile < length; tile++) {
+        for (const isResort of [false, true]) {
+          for (const hosting of [false, true]) {
+            const { localX, localZ } = monumentFlagSpot(
+              tile,
+              isResort,
+              hosting,
+            );
+            expect(Math.abs(localX) + flagHalfFoot).toBeLessThanOrEqual(
+              halfWidth,
+            );
+            expect(Math.abs(localZ) + flagHalfFoot).toBeLessThanOrEqual(
+              halfDepth,
+            );
+
+            if (isResort) {
+              const umbrellaX = -0.28;
+              const umbrellaZ = buildingBandZ(tile) + screenTop(tile) * 0.04;
+              const distance = Math.hypot(
+                localX - umbrellaX,
+                localZ - umbrellaZ,
+              );
+              expect(distance).toBeGreaterThan(0.22);
+            }
+
+            if (hosting) {
+              const [, faceZ] = visibleFaces(tile);
+              const marqueeZ = buildingBandZ(tile) + faceZ * 0.092;
+              const clearX = Math.abs(localX) > 0.165 + flagHalfFoot;
+              const clearZ = Math.abs(localZ - marqueeZ) > 0.08;
+              expect(clearX && clearZ).toBe(true);
+            }
+          }
+        }
+      }
+    } finally {
+      setBoardLength(32);
+    }
+  }
 });

@@ -64,11 +64,14 @@ export function RoomChat({
     setOpen(false);
     trigger.current?.focus();
   }
-  function submit(text: string) {
+  function submit(
+    text: string,
+    focusInput = !inGame || document.activeElement === input.current,
+  ) {
     if (disabled) return;
     if (open) latest();
     send(text);
-    input.current?.focus();
+    if (focusInput) input.current?.focus();
   }
   const historyTitle = inline
     ? t("Historique", "Chat history", "Lịch sử chat")
@@ -109,6 +112,8 @@ export function RoomChat({
             key={emoji}
             disabled={disabled}
             type="button"
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => submit(emoji)}
           >
             {emoji}
@@ -141,7 +146,7 @@ export function RoomChat({
         onSubmit={(e) => {
           e.preventDefault();
           if (parsed.success && !disabled) {
-            submit(parsed.data);
+            submit(parsed.data, true);
             setDraft("");
           }
         }}

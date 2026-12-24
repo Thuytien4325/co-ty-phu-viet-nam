@@ -112,12 +112,21 @@ function fitText(
   weight: number,
   family: string,
   minimum = size * 0.55,
+  stroke?: { readonly color: string; readonly width: number },
 ) {
   let current = size;
   context.font = `${weight} ${current}px ${family}`;
   while (current > minimum && context.measureText(text).width > maxWidth) {
     current -= 2;
     context.font = `${weight} ${current}px ${family}`;
+  }
+  if (stroke) {
+    context.save();
+    context.lineJoin = "round";
+    context.strokeStyle = stroke.color;
+    context.lineWidth = stroke.width;
+    context.strokeText(text, x, y, maxWidth);
+    context.restore();
   }
   context.fillText(text, x, y, maxWidth);
 }
@@ -624,6 +633,67 @@ function paintGround(
   }
 }
 
+export type LotStripStyle = {
+  readonly stripFill: string | null;
+  readonly topEdgeColor: string | null;
+  readonly topEdgeWidth: number;
+  readonly badgeFill: string | null;
+  readonly badgeBorder: string | null;
+  readonly badgeText: string | null;
+  readonly figureColor: string;
+  readonly figureStroke: string | null;
+  readonly forSaleBorder: string | null;
+};
+
+export function lotStripStyle({
+  owner,
+  forSale = false,
+  isResort,
+}: {
+  owner: Seat | null;
+  forSale?: boolean;
+  isResort: boolean;
+}): LotStripStyle {
+  if (owner == null) {
+    return {
+      stripFill: isResort ? null : CONCRETE,
+      topEdgeColor: null,
+      topEdgeWidth: 0,
+      badgeFill: null,
+      badgeBorder: null,
+      badgeText: null,
+      figureColor: INK,
+      figureStroke: null,
+      forSaleBorder: null,
+    };
+  }
+  const ownerColor = PLAYER_COLORS[owner];
+  if (forSale) {
+    return {
+      stripFill: "#ffffff",
+      topEdgeColor: isResort ? "#ffd043" : null,
+      topEdgeWidth: isResort ? 3 : 0,
+      badgeFill: ownerColor,
+      badgeBorder: null,
+      badgeText: "#ffffff",
+      figureColor: INK,
+      figureStroke: null,
+      forSaleBorder: "#ffd043",
+    };
+  }
+  return {
+    stripFill: ownerColor,
+    topEdgeColor: isResort ? "#ffffff" : null,
+    topEdgeWidth: isResort ? 3 : 0,
+    badgeFill: "#ffffff",
+    badgeBorder: "#0d223033",
+    badgeText: ownerColor,
+    figureColor: "#ffffff",
+    figureStroke: "#0d223055",
+    forSaleBorder: null,
+  };
+}
+
 export type LotPrint = {
   readonly boardMap?: "world" | "vietnam";
   /** Purchase price, or the current rent once someone owns the lot. */
@@ -697,6 +767,7 @@ export function lotTexture(index: number, print: LotPrint) {
     // Beaches are one piece of sand; every other lot has a city ground with
     // its buildings and name, then a separate concrete price strip.
     const beach = tile.kind === "resort";
+    const stripStyle = lotStripStyle({ owner, forSale, isResort: beach });
     if (beach) paintBeach(context, index, width, height, band);
     else paintGround(context, index, width, ground, band, boardRule);
     context.fillStyle = INK;
@@ -711,72 +782,88 @@ export function lotTexture(index: number, print: LotPrint) {
       LABEL_FONT,
     );
     if (!beach) {
-      // A dark seam and the strip's lit edge part it from the ground; a shade
-      // along its far edge finishes the slab.
-      paintConcrete(
-        context,
-        index + 101,
-        width,
-        strip,
-        ground,
-        forSale ? "#ffffff" : CONCRETE,
-      );
+      // Keep the dark/light seam at y = ground while painting owned strips in the owner's color.
+      if (owner == null || forSale) {
+        paintConcrete(
+          context,
+          index + 101,
+          width,
+          strip,
+          ground,
+          stripStyle.stripFill ?? CONCRETE,
+        );
+      } else if (stripStyle.stripFill) {
+        context.fillStyle = stripStyle.stripFill;
+        context.fillRect(0, ground, width, strip);
+      }
       context.fillStyle = "#1d3a4666";
       context.fillRect(0, ground - 2, width, 4);
       context.fillStyle = "#ffffffd9";
       context.fillRect(0, ground + 2, width, 4);
       context.fillStyle = "#1d3a461a";
       context.fillRect(0, height - 6, width, 6);
+    } else if (stripStyle.stripFill) {
+      const footerTop = ground + 12;
+      context.fillStyle = stripStyle.stripFill;
+      context.fillRect(0, footerTop, width, height - footerTop);
+      if (stripStyle.topEdgeColor && stripStyle.topEdgeWidth > 0) {
+        context.fillStyle = stripStyle.topEdgeColor;
+        context.fillRect(0, footerTop, width, stripStyle.topEdgeWidth);
+      }
     }
-    // Region colors stay visible. A numbered badge identifies the owner.
     const figure =
       tile.kind === "tax"
         ? `${ECONOMY.taxPercent} %`
         : amount === null
           ? ""
           : boardAmount(amount, locale);
-    if (owner != null) {
-      const ink = PLAYER_COLORS[owner];
-      context.fillStyle = ink;
-      context.fillRect(0, height - 9, width, 9);
+    const stripTop = beach && stripStyle.stripFill ? ground + 12 : ground;
+    const stripHeight = height - stripTop;
+    const stripCenterY = stripTop + stripHeight * 0.5;
+    if (owner != null && stripStyle.badgeFill && stripStyle.badgeText) {
+      const radius = Math.min(width * 0.108, stripHeight * 0.38);
+      context.fillStyle = stripStyle.badgeFill;
       context.beginPath();
-      context.arc(
-        width * 0.145,
-        ground + strip * 0.5,
-        Math.min(width * 0.108, strip * 0.38),
-        0,
-        Math.PI * 2,
-      );
+      context.arc(width * 0.145, stripCenterY, radius, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = "white";
+      if (stripStyle.badgeBorder) {
+        context.strokeStyle = stripStyle.badgeBorder;
+        context.lineWidth = 3;
+        context.stroke();
+      }
+      context.fillStyle = stripStyle.badgeText;
       fitText(
         context,
         String(owner + 1),
         width * 0.145,
-        ground + strip * 0.5 + 2,
+        stripCenterY + 2,
         width * 0.145,
         54,
         900,
         DISPLAY_FONT,
       );
-      context.fillStyle = INK;
+      context.fillStyle = stripStyle.figureColor;
       fitText(
         context,
         figure,
         width * 0.625,
-        ground + strip * 0.5 + 3,
+        stripCenterY + 3,
         width * 0.69,
         83,
         900,
         DISPLAY_FONT,
+        83 * 0.55,
+        stripStyle.figureStroke
+          ? { color: stripStyle.figureStroke, width: 6 }
+          : undefined,
       );
-      if (forSale) {
-        context.strokeStyle = "#ffd043";
+      if (stripStyle.forSaleBorder) {
+        context.strokeStyle = stripStyle.forSaleBorder;
         context.lineWidth = 12;
         context.strokeRect(6, 6, width - 12, height - 12);
       }
     } else {
-      context.fillStyle = INK;
+      context.fillStyle = stripStyle.figureColor;
       fitText(
         context,
         figure,
@@ -1577,6 +1664,58 @@ export function shieldTexture() {
     context.lineTo(58, 88);
     context.lineTo(86, 58);
     context.stroke();
+  });
+}
+
+/** Localized short countdown label for a power-cut marker pill. */
+export function powerCutCountdownLabel(
+  remaining: number,
+  unit: "round" | "lap" = "lap",
+  locale: Locale = "en",
+): string {
+  if (unit === "round") {
+    const suffix = locale === "vi" ? "V" : locale === "fr" ? "m" : "R";
+    return `${remaining}${suffix}`;
+  }
+  const suffix = locale === "fr" ? "p" : "L";
+  return `${remaining}${suffix}`;
+}
+
+/** High-contrast countdown pill shown over a power-cut city. */
+export function powerCutTexture(
+  remaining: number,
+  unit: "round" | "lap" = "lap",
+  locale: Locale = "en",
+) {
+  return canvasTexture(192, 96, (context) => {
+    context.fillStyle = "#0d223088";
+    context.beginPath();
+    context.roundRect(10, 14, 172, 76, 38);
+    context.fill();
+    context.fillStyle = "#132638";
+    context.strokeStyle = "#ffd043";
+    context.lineWidth = 7;
+    context.beginPath();
+    context.roundRect(10, 8, 172, 76, 38);
+    context.fill();
+    context.stroke();
+
+    // Lightning bolt icon on the left of the pill.
+    const bolt = new Path2D("M60 22 34 50h16l-6 22 28-30H56Z");
+    context.lineJoin = "round";
+    context.lineWidth = 6;
+    context.strokeStyle = "#0d2230";
+    context.stroke(bolt);
+    context.fillStyle = "#ffd043";
+    context.fill(bolt);
+
+    // Bold remaining countdown on the right, outlined for mobile legibility.
+    const label = powerCutCountdownLabel(remaining, unit, locale);
+    context.fillStyle = "#fffdf6";
+    fitText(context, label, 126, 48, 84, 44, 900, DISPLAY_FONT, 24, {
+      color: "#0d2230",
+      width: 10,
+    });
   });
 }
 

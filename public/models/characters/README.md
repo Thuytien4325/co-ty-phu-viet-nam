@@ -26,5 +26,5 @@ Sau khi thêm vào `manifest.json`, nhân vật sẽ tự xuất hiện trong T�
 
 - Khuyến nghị mỗi file `.glb` nhỏ hơn **3-5 MB** để tải nhanh khi vào bàn cờ.
 - Giới hạn cứng của Cloudflare Workers Static Assets là **25 MB** cho mỗi tệp tĩnh.
-- Ưu tiên tối ưu texture và nén bằng `glTF-Transform` (resize texture, loại bỏ dữ liệu thừa) **không cần Draco** để trình duyệt giải mã trực tiếp mà không phải tải thêm decoder WASM.
+- Ưu tiên tối ưu bằng `glTF-Transform` với `EXT_meshopt_compression` và `EXT_texture_webp` (resize texture, loại bỏ dữ liệu thừa) thay vì Draco; phần giải mã dùng `MeshoptDecoder` được nhúng inline trong chunk JS lazy-load của `GlbCharacter` nên không cần tải thêm file decoder WASM riêng.
 - Có thể dùng nút **"Thử file .glb từ máy"** trong Tủ đồ 3D để kiểm tra nhanh chiều cao, hướng mặt `+Z` và animation trước khi đưa vào `manifest.json`.

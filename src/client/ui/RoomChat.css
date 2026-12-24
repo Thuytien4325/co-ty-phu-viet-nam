@@ -152,8 +152,15 @@
   .room-chat section {
     max-height: calc(100dvh - 70px);
   }
-  .chat-quick {
+  .room-chat:not(:has(.chat-trigger[aria-expanded="true"])) .chat-quick {
     display: none;
+  }
+  .room-chat:has(.chat-trigger[aria-expanded="true"]) .chat-quick {
+    padding: 3px 6px;
+  }
+  .room-chat:has(.chat-trigger[aria-expanded="true"]) .chat-quick button {
+    min-height: 26px;
+    font-size: 15px;
   }
   .room-chat form {
     padding-top: 6px;
@@ -163,9 +170,15 @@
 .room-chat[data-game="true"] {
   z-index: 5;
   right: 16px;
-  bottom: clamp(115px, 15.5vh, 150px);
+  bottom: clamp(128px, 17vh, 160px);
   gap: 4px;
   width: clamp(216px, 20vw, 288px);
+}
+@media (max-height: 780px) and (min-width: 1051px) {
+  .room-chat[data-game="true"] {
+    right: 12px;
+    bottom: 132px;
+  }
 }
 .room-chat[data-game="true"] form,
 .room-chat[data-game="true"] .chat-quick,
@@ -185,6 +198,10 @@
 .room-chat[data-game="true"]:is(:focus-within, :has(section)) .chat-quick {
   display: flex;
   gap: 0;
+}
+.room-chat[data-game="true"] .chat-quick button {
+  min-width: 0;
+  flex: 1;
 }
 .room-chat[data-game="true"] input {
   background: transparent;
@@ -259,12 +276,12 @@
   }
 }
 .player-card[data-seat="3"] .player-speech {
-  bottom: calc(100% + 70px);
+  bottom: calc(100% + 86px);
 }
 .game-shell:has(.room-chat:focus-within)
   .player-card[data-seat="3"]
   .player-speech {
-  bottom: calc(100% + 120px);
+  bottom: calc(100% + 132px);
 }
 @media (max-width: 850px) {
   .room-chat[data-game="true"] {
@@ -275,10 +292,6 @@
   .player-speech {
     font-size: 13px;
     padding: 6px 9px;
-  }
-  .room-chat[data-game="true"] .chat-quick button {
-    min-width: 0;
-    flex: 1;
   }
 }
 .room-chat-panel {
@@ -305,10 +318,6 @@
     right: max(8px, env(safe-area-inset-right));
     bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
     width: min(176px, 32vw);
-  }
-  .room-chat[data-game="true"] .chat-quick button {
-    min-width: 0;
-    flex: 1;
   }
 }
 .room-chat-panel {

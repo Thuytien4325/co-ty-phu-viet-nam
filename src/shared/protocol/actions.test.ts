@@ -5,6 +5,7 @@ import {
   CreateRoomSchema,
   GlbIdSchema,
   JoinRoomSchema,
+  PROTOCOL_VERSION,
   RoomConfigSchema,
 } from "./index.js";
 
@@ -57,6 +58,11 @@ describe("Character looks and skill cards in the lobby", () => {
       false,
     );
   });
+  itValidatesCharacterModelFields();
+});
+
+// Registered both with the lobby looks and with the protocol version that added them.
+function itValidatesCharacterModelFields() {
   it("validates GlbIdSchema and character op glbId values", () => {
     expect(GlbIdSchema.safeParse("yasuo").success).toBe(true);
     expect(GlbIdSchema.safeParse("a_b-1").success).toBe(true);
@@ -147,4 +153,42 @@ describe("Character looks and skill cards in the lobby", () => {
       JoinRoomSchema.safeParse({ name: "Guest", extra: true }).success,
     ).toBe(false);
   });
+}
+
+describe("Protocol v14: lobby kick and GLB character selection", () => {
+  it("bumps PROTOCOL_VERSION to 14", () => {
+    expect(PROTOCOL_VERSION).toBe(14);
+  });
+
+  it("accepts a valid lobby kick operation for seats 0..7 and rejects invalid seats or extra fields", () => {
+    for (const seat of [0, 1, 5, 7]) {
+      expect(
+        ClientMessageSchema.parse({
+          type: "lobby",
+          id: `kick-${seat}`,
+          op: { type: "kick", seat },
+        }),
+      ).toEqual({
+        type: "lobby",
+        id: `kick-${seat}`,
+        op: { type: "kick", seat },
+      });
+    }
+    expect(
+      ClientMessageSchema.safeParse({
+        type: "lobby",
+        id: "kick-bad-seat",
+        op: { type: "kick", seat: 8 },
+      }).success,
+    ).toBe(false);
+    expect(
+      ClientMessageSchema.safeParse({
+        type: "lobby",
+        id: "kick-extra",
+        op: { type: "kick", seat: 1, extra: true },
+      }).success,
+    ).toBe(false);
+  });
+
+  itValidatesCharacterModelFields();
 });

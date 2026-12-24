@@ -1,5 +1,6 @@
 import { type BoardRule, getBoard } from "../../shared/board/index.js";
 import {
+  buildingBandZ,
   SIDE_STEPS,
   sideFrame,
   TOWN_HALF,
@@ -7,6 +8,7 @@ import {
   tileRotation,
   tileSide,
   type Vec2,
+  visibleFaces,
 } from "./board-layout.js";
 
 // The town that fills the middle of the board, in world units.
@@ -216,7 +218,7 @@ export function townTrees(): readonly TownTree[] {
     ),
     ...(SIDE_STEPS === 8
       ? [0, 1, 2, 3].flatMap((side) =>
-          [-0.78, 0.78].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.9))),
+          [-0.78, 0.78].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.6))),
         )
       : [0, 1, 2, 3].flatMap((side) =>
           [-0.75, 0.75].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.94))),
@@ -357,4 +359,21 @@ function resample(points: readonly Vec2[], spacing: number): Vec2[] {
     result.push([ax + (bx - ax) * t, az + (bz - az) * t]);
   }
   return result;
+}
+
+/**
+ * Tile-local coordinates for the owner flag standing beside a Vietnamese
+ * monument or beach miniature.
+ */
+export function monumentFlagSpot(
+  tileIndex: number,
+  isResort: boolean,
+  _hosting = false,
+): { readonly localX: number; readonly localZ: number } {
+  const [faceX, faceZ] = visibleFaces(tileIndex);
+  const bandZ = buildingBandZ(tileIndex);
+  return {
+    localX: isResort ? -0.41 : -0.41 * faceX,
+    localZ: bandZ + faceZ * 0.21,
+  };
 }
