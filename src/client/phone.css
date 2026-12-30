@@ -1060,123 +1060,16 @@
   }
 }
 
-.turn-strip {
-  position: absolute;
-  z-index: 5;
-  top: 101px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #103453f2;
-  color: white;
-  border-radius: 14px;
-  padding: 5px 12px;
-  font: 600 13px / 1.35 system-ui;
-  text-align: center;
-  width: max-content;
-  max-width: 52vw;
-  box-shadow: 0 2px 6px #12384a30;
-}
-.turn-strip ol {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  list-style: none;
-  padding: 0;
-  margin: 2px 0 0;
-  gap: 6px;
-  font-size: 12px;
-  color: #dcf4ff;
-}
-.turn-strip li {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.turn-strip li + li:before {
-  content: "→ ";
-  color: #89c4d4;
-}
-.turn-strip li[aria-current] {
-  color: #ffdb77;
-  font-weight: 800;
-}
-.turn-strip b {
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 1050px) {
-  .turn-strip {
-    font-size: 12px;
-    top: 44px;
-    max-width: 60vw;
-    padding: 3px 8px;
-  }
-  .turn-strip ol {
-    font-size: 11px;
-    gap: 3px;
-  }
-}
-@media (max-width: 1050px) and (orientation: portrait) {
-  .game-shell:has(.turn-strip) {
-    --head: calc(130px + var(--safe-t, 0px));
-  }
-  .turn-strip {
-    top: calc(83px + var(--safe-t, 0px));
-    max-width: 96vw;
-  }
-}
-.turn-strip ol {
-  justify-content: safe center;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.turn-strip li {
-  flex: none;
-  max-width: 46%;
-}
-@media (min-width: 1051px) {
-  .game-shell:has(.turn-strip) > .world-notice {
-    top: max(158px, 19vh);
-  }
-}
-
 .game-shell .player-roster .player-card.active .player-avatar {
   border-color: white;
   box-shadow:
     0 0 0 3px var(--player-color),
     0 0 13px 4px color-mix(in srgb, var(--player-color) 70%, transparent);
 }
-.turn-strip li {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.turn-strip li span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.turn-strip li:has(.next-roll) {
-  max-width: max(54%, 130px);
-}
-.turn-strip .next-roll {
-  flex: none;
-  padding: 1px 6px;
-  background: #bff7e6;
-  color: #10443c;
-  font: 750 11px / 1.35 system-ui;
-  border-radius: 10px;
-}
 @media (max-width: 1050px) {
   .game-shell .player-roster .player-card.active .player-avatar {
     box-shadow:
       0 0 0 2px var(--player-color),
       0 0 8px 2px var(--player-color);
-  }
-  .turn-strip li {
-    max-width: 35%;
-  }
-  .turn-strip .next-roll {
-    font-size: 10px;
-    padding: 1px 4px;
   }
 }
