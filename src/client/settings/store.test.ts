@@ -59,13 +59,13 @@ afterEach(() => vi.unstubAllGlobals());
 describe("local settings", () => {
   it("persists scenery independently of geography and allows returning to classic", async () => {
     const store = await setup();
-    store.updateSettings({ boardMap: "world", boardTheme: "neon" });
+    store.updateSettings({ boardMap: "world", boardTheme: "miniature" });
     const restored = await setup({
       values: { [KEY]: store.saved.get(KEY) ?? "" },
     });
     expect(restored.getSettings()).toMatchObject({
       boardMap: "world",
-      boardTheme: "neon",
+      boardTheme: "miniature",
     });
     restored.updateSettings({ boardTheme: undefined });
     expect(restored.getSettings().boardTheme).toBeUndefined();

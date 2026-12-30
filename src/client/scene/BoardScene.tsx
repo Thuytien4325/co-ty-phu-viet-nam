@@ -74,7 +74,6 @@ import { MiniatureBay } from "./MiniatureBay.js";
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
 import { Badge, PartyPawn } from "./PartyPawn.js";
-import { Scenery } from "./Scenery.js";
 import { SpaceWhale } from "./SpaceWhale.js";
 import { Climate, Surface } from "./Surface.js";
 import { hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
@@ -3855,21 +3854,17 @@ function SceneContent(
               still={reducedMotion || !!props.lowGraphics}
             />
           )}
-          {boardTheme === "miniature" ? (
+          {boardTheme === "miniature" && (
             <MiniatureBay
               night={night}
               wet={wet}
               season={season}
               animated={ambient}
             />
-          ) : (
-            boardTheme && (
-              <Scenery theme={boardTheme} snow={season === "winter"} />
-            )
           )}
-          {(!boardTheme || boardTheme === "cloud") &&
-            !preview &&
-            !props.lowGraphics && <SpaceWhale animated={ambient} />}
+          {!boardTheme && !preview && !props.lowGraphics && (
+            <SpaceWhale animated={ambient} />
+          )}
           <BoardBase
             season={season}
             sky={sky}

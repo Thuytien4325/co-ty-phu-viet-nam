@@ -7,10 +7,6 @@ export function ThemeChoice({ tiles }: { tiles: number }) {
   const vietnam = boardMap === "vietnam";
   const names = {
     miniature: t("Vietnam miniature", "Miniature Vietnam", "Việt Nam thu nhỏ"),
-    island: t("Île de jade", "Jade Island", "Đảo Ngọc"),
-    lantern: t("Rue des lanternes", "Lantern Street", "Phố Đèn Lồng"),
-    neon: "Sài Gòn 2080",
-    cloud: t("Village des nuages", "Cloud Village", "Làng Mây"),
   };
   return (
     <label className="theme-choice">

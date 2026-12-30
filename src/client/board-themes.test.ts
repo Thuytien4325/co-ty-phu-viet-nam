@@ -11,17 +11,10 @@ describe("Miniature Vietnam preview", () => {
       );
     }
   });
-  it("does not override an existing landscape", () => {
+  it("keeps classic undefined across boards", () => {
     for (const tiles of [32, 40, 48]) {
       for (const vietnam of [true, false]) {
-        for (const theme of [
-          undefined,
-          "island",
-          "lantern",
-          "cloud",
-          "neon",
-        ] as const)
-          expect(sceneFor(theme, vietnam, tiles)).toBe(theme);
+        expect(sceneFor(undefined, vietnam, tiles)).toBeUndefined();
       }
     }
   });
