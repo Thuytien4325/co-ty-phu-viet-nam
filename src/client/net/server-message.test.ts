@@ -683,6 +683,21 @@ describe("skill card effects in a snapshot", () => {
   });
 });
 
+it("keeps house choices in the browser when a seat changes its model", () => {
+  const lobby = {
+    ...welcome.lobby,
+    seats: welcome.lobby.seats.map((s) => ({ ...s, houseStyle: "villa" })),
+  };
+  for (const message of [
+    { ...welcome, lobby },
+    { type: "lobby", lobby },
+  ]) {
+    const parsed = parseServerMessage(JSON.stringify(message));
+    if (parsed.type !== "lobby" && parsed.type !== "welcome")
+      throw Error("missing room");
+    expect(parsed.lobby.seats[0].houseStyle).toBe("villa");
+  }
+});
 describe("lobby seat glbId parsing", () => {
   it("preserves valid glbId strings, null, and omitted values in welcome and lobby messages", () => {
     const seats = [

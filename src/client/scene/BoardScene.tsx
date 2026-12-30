@@ -34,6 +34,8 @@ import {
   propertyRefund,
   propertyRent,
 } from "../../shared/engine/index.js";
+import type { HouseStyle, LobbySeat } from "../../shared/protocol/index.js";
+import { sceneFor, themes } from "../board-themes.js";
 import { clampBoardZoom } from "../board-view.js";
 import { diceThrow, jolt, lift, travel } from "../dice-throw.js";
 import type { AnimationContext } from "../director/director.js";
@@ -67,9 +69,12 @@ import {
   useGlbCatalog,
   useSeatGlbId,
 } from "./glb-registry.js";
+import { HouseProvider, useHouseModels } from "./HouseModels.js";
+import { MiniatureBay } from "./MiniatureBay.js";
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
 import { Badge, PartyPawn } from "./PartyPawn.js";
+import { Scenery } from "./Scenery.js";
 import { SpaceWhale } from "./SpaceWhale.js";
 import { Climate, Surface } from "./Surface.js";
 import { hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
@@ -152,6 +157,8 @@ export type PrisonMoment =
     };
 
 type BoardProps = {
+  houseSeats?: readonly LobbySeat[];
+  previewHouse?: HouseStyle;
   state: PublicState | null;
   glbIds?: Partial<Record<Seat, string | null>>;
   customGlbSeats?: readonly Seat[];
@@ -378,12 +385,21 @@ function BoardBase({
   onRendered: () => void;
   boardRule: BoardRule;
 }) {
-  const { boardMap } = useSettings();
-  const lawn = useMemo(
-    () => lawnTexture(boardRule, boardMap === "vietnam", season),
-    [boardRule, boardMap, season],
+  const { boardMap, boardTheme: setting } = useSettings();
+  const boardTheme = sceneFor(
+    setting,
+    boardMap === "vietnam",
+    getBoard(boardRule).length,
   );
-  const road = useMemo(() => roadTexture(season, sky), [season, sky]);
+  const palette = boardTheme && themes[boardTheme];
+  const lawn = useMemo(
+    () => lawnTexture(boardRule, boardMap === "vietnam", season, palette),
+    [boardRule, boardMap, season, palette],
+  );
+  const road = useMemo(
+    () => roadTexture(season, sky, palette),
+    [season, sky, palette],
+  );
   const wet = sky === "rain" || sky === "storm";
   const lawnTint = night
     ? wet
@@ -413,7 +429,10 @@ function BoardBase({
         castShadow
       >
         <boxGeometry args={[lower, seam - BOARD_BOTTOM, lower]} />
-        <meshStandardMaterial color="#a597ad" roughness={1} />
+        <meshStandardMaterial
+          color={palette?.base ?? "#a597ad"}
+          roughness={1}
+        />
       </mesh>
       <mesh
         position={[0, (seam + BOARD_TOP) / 2, 0]}
@@ -422,7 +441,7 @@ function BoardBase({
         onAfterRender={onRendered}
       >
         <boxGeometry args={[upper, BOARD_TOP - seam, upper]} />
-        <meshStandardMaterial color="#e9e3ed" roughness={1} />
+        <meshStandardMaterial color={palette?.rim ?? "#e9e3ed"} roughness={1} />
       </mesh>
       <mesh
         position={[0, ROAD_TOP, 0]}
@@ -884,27 +903,9 @@ function Towns({
   const { lighting, boardMap } = useSettings();
   const night = nightAt(lighting, state?.round);
   const vietnam = boardMap === "vietnam";
+  const styles = useHouseModels();
   const monuments = useRef<(THREE.Mesh | null)[]>([]);
-  const models = useMemo(
-    () =>
-      vietnam
-        ? board
-            .filter((tile) => tile.kind === "city" || tile.kind === "resort")
-            .map((tile) => ({
-              index: tile.index,
-              geometry: siteGeometry(
-                tileName(tile.index, { boardRule: rule }, "vietnam"),
-              ),
-            }))
-        : [],
-    [vietnam, board, rule],
-  );
-  useEffect(
-    () => () => {
-      for (const entry of models) entry.geometry.dispose();
-    },
-    [models],
-  );
+  const models = styles.sites;
   const roofGeometry = useMemo(
     () => (vietnam ? tiledRoof() : prism()),
     [vietnam],
@@ -928,6 +929,7 @@ function Towns({
       let roofCount = 0;
       let windowCount = 0;
       let detailCount = 0;
+      styles.begin();
       let houseCount = 0;
       for (const tile of board) {
         const resort = tile.kind === "resort";
@@ -1013,6 +1015,7 @@ function Towns({
             Math.max(0.02, growthEase(progress)),
           ];
         };
+        const model = styles.choose(tile.index, owner, level);
         const smallHouse = (plotX: number, widthScale = 1, heightScale = 1) => {
           const scale = stage();
           if (!scale) return;
@@ -1032,6 +1035,10 @@ function Towns({
             )
             .multiplyScalar(hosting ? 0.65 : 1);
           dummy.updateMatrix();
+          if (model) {
+            styles.place(model, dummy.matrix, roofColor, level);
+            return;
+          }
           houseBodies.current?.setMatrixAt(houseCount, dummy.matrix);
           houseTrims.current?.setMatrixAt(houseCount, dummy.matrix);
           houseTrims.current?.setColorAt(houseCount++, color.set(roofColor));
@@ -1146,7 +1153,9 @@ function Towns({
             windows.current?.setMatrixAt(windowCount++, dummy.matrix);
           }
         };
-        if (vietnam && monument && (resort || level >= 4)) {
+        if (model && !resort && level >= 1 && level < 4) {
+          smallHouse(0);
+        } else if (vietnam && monument && (resort || level >= 4)) {
           const scale = stage();
           if (!scale) continue;
           const [x, z] = tilePoint(
@@ -1288,6 +1297,7 @@ function Towns({
       roofs.current.count = roofCount;
       windows.current.count = windowCount;
       details.current.count = detailCount;
+      styles.finish();
       houseBodies.current.count = houseTrims.current.count = houseCount;
       for (const object of [
         walls.current,
@@ -1302,7 +1312,7 @@ function Towns({
         object.computeBoundingSphere();
       }
     },
-    [preview, dummy, color, board, rule, maxLevel, vietnam],
+    [preview, dummy, color, board, rule, maxLevel, vietnam, styles],
   );
   useEffect(() => {
     handle.current = { draw };
@@ -1310,7 +1320,10 @@ function Towns({
       handle.current = null;
     };
   }, [handle, draw]);
-  useEffect(() => draw(state, null), [state, draw]);
+  useEffect(() => {
+    draw(state, null);
+    styles.invalidate();
+  }, [state, draw, styles]);
   useEffect(() => () => roofGeometry.dispose(), [roofGeometry]);
   useEffect(
     () => () => {
@@ -1321,6 +1334,7 @@ function Towns({
   );
   return (
     <>
+      {styles.meshes}
       {models.map(({ index, geometry }) => (
         <mesh
           key={index}
@@ -2420,7 +2434,7 @@ function interfaceZoom() {
 function SceneContent(
   props: BoardProps & { quality: number; onQuality: (level: number) => void },
 ) {
-  const { boardMap, lighting } = useSettings();
+  const { boardMap, lighting, boardTheme: setting } = useSettings();
   const night = nightAt(lighting, props.state?.round);
   const sky = skyFor(props.state);
   const season = seasonFor(props.state?.round);
@@ -2441,6 +2455,40 @@ function SceneContent(
   const rotation = props.rotation ?? DEFAULT_BOARD_ROTATION;
   const boardConfig = state?.config ?? props.config;
   const rule = boardConfig ? boardRule(boardConfig) : "country";
+  const boardTheme = sceneFor(
+    setting,
+    boardMap === "vietnam",
+    getBoard(rule).length,
+  );
+  const sites = useMemo(
+    () =>
+      boardMap === "vietnam"
+        ? getBoard(rule)
+            .filter((tile) => tile.kind === "city" || tile.kind === "resort")
+            .map((tile) => ({
+              index: tile.index,
+              geometry: siteGeometry(
+                tileName(tile.index, { boardRule: rule }, "vietnam"),
+              ),
+            }))
+        : [],
+    [boardMap, rule],
+  );
+  useEffect(
+    () => () => {
+      for (const entry of sites) entry.geometry.dispose();
+    },
+    [sites],
+  );
+  const houseContext = useMemo(
+    () => ({
+      sites,
+      seats: props.houseSeats,
+      preview: props.previewHouse,
+      miniature: boardTheme === "miniature",
+    }),
+    [props.houseSeats, props.previewHouse, boardTheme, sites],
+  );
   const chosen =
     props.saleSeat !== undefined ? props.selected : (props.picked ?? null);
   const { camera, invalidate, size, gl, viewport } = useThree();
@@ -3743,7 +3791,15 @@ function SceneContent(
     <>
       <ambientLight
         color={night ? "#b9cdff" : wet ? "#cfe5ff" : "#ffffff"}
-        intensity={night ? 0.78 : 0.95}
+        intensity={
+          boardTheme === "miniature"
+            ? night
+              ? 0.93
+              : 1.18
+            : night
+              ? 0.78
+              : 0.95
+        }
       />
       <hemisphereLight
         args={
@@ -3751,7 +3807,7 @@ function SceneContent(
         }
       />
       <directionalLight
-        position={[-6, 11, 4]}
+        position={boardTheme === "miniature" ? [-7, 11, 7] : [-6, 11, 4]}
         intensity={
           night
             ? 1.03
@@ -3799,7 +3855,21 @@ function SceneContent(
               still={reducedMotion || !!props.lowGraphics}
             />
           )}
-          {!preview && !props.lowGraphics && <SpaceWhale animated={ambient} />}
+          {boardTheme === "miniature" ? (
+            <MiniatureBay
+              night={night}
+              wet={wet}
+              season={season}
+              animated={ambient}
+            />
+          ) : (
+            boardTheme && (
+              <Scenery theme={boardTheme} snow={season === "winter"} />
+            )
+          )}
+          {(!boardTheme || boardTheme === "cloud") &&
+            !preview &&
+            !props.lowGraphics && <SpaceWhale animated={ambient} />}
           <BoardBase
             season={season}
             sky={sky}
@@ -3814,7 +3884,9 @@ function SceneContent(
                 ?.setAttribute("data-scene-ready", "true");
             }}
           />
-          {!preview && state && <CashReserves state={state} />}
+          {boardTheme !== "miniature" && !preview && state && (
+            <CashReserves state={state} />
+          )}
           {!preview &&
             state &&
             KEEP_CARDS.map((card) => (
@@ -3833,21 +3905,23 @@ function SceneContent(
               lowGraphics={props.lowGraphics}
             />
           )}
-          <Towns
-            state={state}
-            config={boardConfig}
-            preview={preview}
-            handle={towns}
-          />
-          <group scale={TOWN_SCALE} position-y={LAWN_TOP * (1 - TOWN_SCALE)}>
-            <Downtown
+          <HouseProvider value={houseContext} night={night}>
+            <Towns
               state={state}
               config={boardConfig}
               preview={preview}
-              animated={ambient}
-              handle={downtown}
+              handle={towns}
             />
-          </group>
+            <group scale={TOWN_SCALE} position-y={LAWN_TOP * (1 - TOWN_SCALE)}>
+              <Downtown
+                state={state}
+                config={boardConfig}
+                preview={preview}
+                animated={ambient}
+                handle={downtown}
+              />
+            </group>
+          </HouseProvider>
           <ResortProps boardRule={rule} />
           <FestivalMarkers state={state} animated={ambient} />
           {!preview && <ShieldMarkers state={state} />}

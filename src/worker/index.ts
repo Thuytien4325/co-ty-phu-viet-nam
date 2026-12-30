@@ -138,6 +138,7 @@ app.post("/api/rooms", async (context) => {
       parsed.data.bots,
       parsed.data.looks,
       parsed.data.glbIds,
+      parsed.data.houseStyle,
     );
     if (created)
       return context.json(created, 201, { "Cache-Control": "no-store" });
@@ -156,6 +157,7 @@ app.post("/api/rooms/:roomCode/join", async (context) => {
     parsed.data.watch,
     parsed.data.look,
     parsed.data.glbId,
+    parsed.data.houseStyle,
   );
   if ("error" in result)
     return context.json(result, result.error === "room-not-found" ? 404 : 409);

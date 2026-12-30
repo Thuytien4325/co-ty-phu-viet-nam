@@ -15,13 +15,22 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
+// Version 15 adds pre-match house choices.
 // Version 14 adds lobby kick.
 // Version 13 adds optional GLB character selection.
 // Version 12 adds read-only spectators, chat and cheers to version 11 rooms.
 // Version 11 extends seats and tiles and adds synchronized character choices.
 // Version 10 adds the public PurchaseUnaffordable notice; version 9 added
 // per-bot lobby choices and frozen player difficulty. Stale clients reload.
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
+export const HouseStyleSchema = z.enum([
+  "auto",
+  "hoian",
+  "stilt",
+  "garden",
+  "villa",
+]);
+export type HouseStyle = z.infer<typeof HouseStyleSchema>;
 export const GlbIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-_]{0,63}$/);
 export const RoomCodeSchema = z
   .string()
@@ -65,6 +74,7 @@ export const CreateRoomSchema = z
     name: NameSchema,
     config: RoomConfigSchema.optional(),
     looks: z.array(z.number().int().min(0).max(74843)).length(4).optional(),
+    houseStyle: HouseStyleSchema.optional(),
     glbIds: z.array(GlbIdSchema.nullable()).length(4).optional(),
     /** Server bots seated after the creator. Play opens a lobby with three. */
     bots: z.number().int().min(0).max(7).default(0),
@@ -76,6 +86,7 @@ export const JoinRoomSchema = z
     name: NameSchema,
     watch: z.boolean().optional(),
     look: z.number().int().min(0).max(74843).optional(),
+    houseStyle: HouseStyleSchema.optional(),
     glbId: GlbIdSchema.nullable().optional(),
   })
   .strict();
@@ -216,6 +227,13 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
           .strict(),
         z
           .object({
+            type: z.literal("house-style"),
+            seat,
+            style: HouseStyleSchema,
+          })
+          .strict(),
+        z
+          .object({
             type: z.literal("character"),
             skill: z.number().int().min(0).max(11).optional(),
             color: z.number().int().min(0).max(11).optional(),
@@ -273,6 +291,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
  * `replace-bot` needs a match in progress and `return-to-lobby` a match.
  */
 export type LobbyOp =
+  | { type: "house-style"; seat: Seat; style: HouseStyle }
   | {
       type: "character";
       skill?: number;
@@ -321,6 +340,7 @@ export type RoomCredentials = {
   token: string;
 };
 export type LobbySeat = {
+  houseStyle?: HouseStyle;
   color?: number;
   skill?: number;
   character?: number;

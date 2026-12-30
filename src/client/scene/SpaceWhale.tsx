@@ -244,9 +244,11 @@ uniform vec3 uNodeOffset;`,
 function SpaceWhaleInner({
   animated,
   boardHalf,
+  orbit,
 }: {
   animated: boolean;
   boardHalf: number;
+  orbit: boolean;
 }) {
   const invalidate = useThree((state) => state.invalidate);
   const groupRef = useRef<THREE.Group>(null);
@@ -366,7 +368,17 @@ function SpaceWhaleInner({
               return clonedMat;
             });
           } else if (obj.material) {
-            const clonedMat = obj.material.clone();
+            // The stock sky whale is unlit. Give its body local lighting on water.
+            const clonedMat =
+              !orbit &&
+              obj.name === "WhaleBody" &&
+              obj.material instanceof THREE.MeshBasicMaterial
+                ? new THREE.MeshStandardMaterial({
+                    map: obj.material.map,
+                    color: "#58bce2",
+                    roughness: 0.52,
+                  })
+                : obj.material.clone();
             ownedMaterials.push(clonedMat);
             applySwimShader(
               clonedMat,
@@ -394,7 +406,7 @@ function SpaceWhaleInner({
         mat.dispose();
       }
     };
-  }, [invalidate]);
+  }, [invalidate, orbit]);
 
   useEffect(() => {
     if (swimUniformsRef.current) {
@@ -404,6 +416,7 @@ function SpaceWhaleInner({
     }
     const group = groupRef.current;
     if (!group || !wrapper) return;
+    if (!orbit) return;
     const pose = writeSpaceWhalePose(
       timeRef.current,
       boardHalf,
@@ -413,7 +426,7 @@ function SpaceWhaleInner({
     group.position.set(pose.position[0], pose.position[1], pose.position[2]);
     group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]);
     invalidate();
-  }, [wrapper, animated, boardHalf, invalidate]);
+  }, [wrapper, animated, boardHalf, invalidate, orbit]);
 
   useFrame((_, delta) => {
     const group = groupRef.current;
@@ -424,6 +437,7 @@ function SpaceWhaleInner({
     if (swimUniformsRef.current) {
       swimUniformsRef.current.uSwimTime.value = swimTimeRef.current;
     }
+    if (!orbit) return;
     const pose = writeSpaceWhalePose(
       timeRef.current,
       boardHalf,
@@ -439,6 +453,19 @@ function SpaceWhaleInner({
   return (
     <group ref={groupRef} name="space-whale-orbit">
       <primitive object={wrapper} />
+      {!orbit &&
+        [-1, 1].map((side) => (
+          <group key={side} position={[side * 0.304, 0.12, 0.94]}>
+            <mesh>
+              <sphereGeometry args={[0.063, 10, 7]} />
+              <meshBasicMaterial color="#142b47" />
+            </mesh>
+            <mesh position={[side * 0.046, 0.034, 0.015]}>
+              <sphereGeometry args={[0.019, 7, 5]} />
+              <meshBasicMaterial color="white" />
+            </mesh>
+          </group>
+        ))}
     </group>
   );
 }
@@ -446,13 +473,20 @@ function SpaceWhaleInner({
 export function SpaceWhale({
   animated,
   boardHalf = BOARD_HALF,
+  orbit = true,
 }: {
   animated: boolean;
   boardHalf?: number;
+  /** Disable the sky orbit when a parent supplies a swimming path. */
+  orbit?: boolean;
 }) {
   return (
     <SpaceWhaleErrorBoundary>
-      <SpaceWhaleInner animated={animated} boardHalf={boardHalf} />
+      <SpaceWhaleInner
+        orbit={orbit}
+        animated={animated}
+        boardHalf={boardHalf}
+      />
     </SpaceWhaleErrorBoundary>
   );
 }

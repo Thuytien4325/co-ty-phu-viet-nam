@@ -14,8 +14,8 @@ import { buildingColor, tileColor } from "../ui/board-display.js";
 import { foliage, seasonFor } from "../weather.js";
 import { LAWN_TOP, visibleFaces } from "./board-layout.js";
 import { mix } from "./board-textures.js";
+import { useHouseModels } from "./HouseModels.js";
 import { Surface } from "./Surface.js";
-
 import {
   CAROUSEL,
   FERRIS_WHEEL,
@@ -216,12 +216,14 @@ function owned(
   const property = view ? getProperty(view, plot.tile) : null;
   if (property?.owner != null)
     return {
+      owner: property.owner,
       level: property.level,
       color: buildingColor(plot.tile, property.owner, { boardRule: rule }),
     };
   // The lobby echoes the preview lots: a busy town in the board's colors.
   if (preview && getBoard(rule)[plot.tile].kind === "city")
     return {
+      owner: null,
       level: 1 + (plot.tile % maxLevel),
       color: tileColor(plot.tile, { boardRule: rule }),
     };
@@ -258,6 +260,8 @@ function TownBuildings({
   const { lighting, boardMap } = useSettings();
   const night = nightAt(lighting, state?.round);
   const vietnam = boardMap === "vietnam";
+  const styles = useHouseModels();
+  const landmarks = useRef<(THREE.Mesh | null)[]>([]);
   const gableGeometry = useMemo(() => {
     if (vietnam) return tiledRoof();
     const triangle = new THREE.Shape();
@@ -294,6 +298,7 @@ function TownBuildings({
       const trunk = trunks.current;
       const crown = crowns.current;
       if (!glass || !trunk || !crown) return;
+      styles.begin();
       const counts: Record<string, number> = {};
       for (const shape of SHAPES) counts[shape] = 0;
       let windowCount = 0;
@@ -335,6 +340,8 @@ function TownBuildings({
       for (const [index, tree] of trees.entries()) plantTree(tree, index);
       let craneAt: TownPlot | null = null;
       for (const plot of plots) {
+        const monument = landmarks.current[plot.tile];
+        if (monument) monument.visible = false;
         const building = owned(view, plot, preview, rule, maxLevel);
         if (!building) {
           // Fill unowned town plots with cozy Vietnamese sidewalk props (cafe, stall, mini lotus pond).
@@ -415,6 +422,49 @@ function TownBuildings({
           rise = Math.max(0.02, growthEase(progress));
           spread = 0.75 + 0.25 * Math.min(1, progress * 1.6);
           if (board[plot.tile].kind === "city") craneAt = plot;
+        }
+        if (
+          monument &&
+          (building.level >= 4 || board[plot.tile].kind === "resort")
+        ) {
+          const [x, z] = plot.position;
+          const [, faceZ] = visibleFaces(plot.tile);
+          monument.position.set(x, LAWN_TOP + 0.022, z);
+          monument.rotation.set(
+            0,
+            plot.rotation + (faceZ > 0 ? 0 : Math.PI),
+            0,
+          );
+          monument.scale.set(0.365 * spread, 0.48 * rise, 0.365 * spread);
+          monument.visible = true;
+          const base = instanced.plinth;
+          if (base) {
+            dummy.position.set(x, LAWN_TOP + 0.011, z);
+            dummy.rotation.set(0, plot.rotation, 0);
+            dummy.scale.set(0.35, 0.022, 0.245);
+            dummy.updateMatrix();
+            const slot = counts.plinth++;
+            base.setMatrixAt(slot, dummy.matrix);
+            base.setColorAt(slot, color.set(building.color));
+          }
+          continue;
+        }
+        const model = styles.choose(plot.tile, building.owner, building.level);
+        if (
+          model &&
+          building.level > 0 &&
+          building.level < 4 &&
+          board[plot.tile].kind === "city"
+        ) {
+          const [x, z] = plot.position;
+          const [, faceZ] = visibleFaces(plot.tile);
+          const width = [0, 0.89, 0.74, 0.57][building.level] * spread;
+          dummy.position.set(x, LAWN_TOP, z);
+          dummy.rotation.set(0, plot.rotation + (faceZ > 0 ? 0 : Math.PI), 0);
+          dummy.scale.set(width, 0.83 * rise, 0.88 * spread);
+          dummy.updateMatrix();
+          styles.place(model, dummy.matrix, building.color, building.level);
+          continue;
         }
         const parts =
           board[plot.tile].kind === "resort"
@@ -498,6 +548,7 @@ function TownBuildings({
           }
         }
       }
+      styles.finish();
       for (const shape of SHAPES) {
         const mesh = instanced[shape];
         if (!mesh) continue;
@@ -541,6 +592,7 @@ function TownBuildings({
       dummy,
       color,
       facades,
+      styles,
       plots,
       trees,
       palette,
@@ -569,6 +621,19 @@ function TownBuildings({
   };
   return (
     <>
+      {styles.meshes}
+      {styles.sites.map(({ index, geometry }) => (
+        <mesh
+          key={index}
+          ref={(node) => {
+            landmarks.current[index] = node;
+          }}
+          geometry={geometry}
+          castShadow
+        >
+          <Surface illuminated vertexColors roughness={0.84} />
+        </mesh>
+      ))}
       {SHAPES.map((shape) => (
         <instancedMesh
           key={shape}
