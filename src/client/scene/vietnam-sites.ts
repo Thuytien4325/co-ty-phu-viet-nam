@@ -1122,36 +1122,204 @@ export function siteGeometry(place: string, concertColor?: string) {
       roof(0, 29, 0, 47, 12, 28);
       roof(0, 38, 0, 26, 9, 19);
       break;
+
     case "Lào Cai":
-    case "Bắc Kạn":
-    case "Uông Bí":
-    case "Hải Dương":
-    case "Hà Tĩnh":
-    case "Quảng Trị":
-    case "Tam Kỳ":
-    case "Quảng Ngãi":
-    case "Tuy Hòa":
-    case "Cam Ranh":
-    case "Pleiku":
-    case "Kon Tum":
-    case "Sóc Trăng":
-    case "Bạc Liêu":
-    case "Bến Tre":
-    case "Mỹ Tho": {
-      const variant = place.charCodeAt(0) % 3;
-      terrace(82);
-      for (const side of [-1, 0, 1]) {
-        const x = side * 21,
-          h = side ? 19 + variant * 3 : 33;
-        box(white, x, 4, 0, 19, h, 20);
-        box([red, ink, wood][variant], x, h + 4, 0, 21, 4, 22);
-        for (let y = 9; y < h; y += 7)
-          for (const dx of [-5, 0, 5]) box(water, x + dx, y, 10, 3, 4, 1);
+      terrace(80);
+      for (const x of [-23, 23]) {
+        front("#bc4733", x, 2, 0, 19, 15, 20, 1);
+        roof(x, 17, 0, 25, 10, 28);
       }
-      tree(-36, 7, 18);
-      tree(36, 3, 22);
+      front("#ffbc56", 0, 2, 0, 31, 26, 22);
+      roof(0, 27, 0, 40, 12, 33, ink);
+      roof(0, 35, 0, 28, 11, 24);
+      for (const x of [-12, 12]) lantern(x, 25, 15);
+      break;
+    case "Bắc Kạn":
+      lagoon(85, 39);
+      for (const [x, h] of [
+        [-28, 26],
+        [-12, 39],
+        [9, 20],
+        [27, 33],
+      ]) {
+        rock(x, h * 0.46, -6, 13, h * 0.54, 10, stone);
+        rock(x, h * 0.82, -6, 12, h * 0.23, 10, green);
+      }
+      boat(-7, 11, red);
+      break;
+    case "Uông Bí":
+      rock(0, 7, 0, 33, 10, 18, stone);
+      for (const x of [-23, 22]) rock(x, 9, 0, 12, 10, 14, "#85887a");
+      front("#94612d", 0, 15, 0, 32, 19, 18);
+      roof(0, 33, 0, 46, 14, 30, "#997335");
+      round(sun, 0, 47, 0, 3, 5, 0);
+      for (let i = 0; i < 7; i++)
+        box("#c2bb9f", 0, 2 + i * 2, 19 - i * 1.6, 13, 2, 3);
+      break;
+    case "Hải Dương":
+      terrace(89);
+      for (const x of [-27, 0, 27]) {
+        const h = x ? 17 : 26;
+        for (const side of [-1, 1]) box(white, x + side * 9, 2, 0, 4, h, 12);
+        box("#ffc764", x, h, 0, 23, 6, 15);
+        roof(x, h + 6, 0, 27, 9, 22);
+      }
+      roof(0, 39, 0, 21, 8, 17);
+      tree(-37, 7, 21);
+      tree(37, 7, 24);
+      break;
+    case "Hà Tĩnh":
+      lagoon(87, 37);
+      for (let i = -2; i <= 2; i++) {
+        const h = [24, 37, 46, 30, 19][i + 2];
+        round(i % 2 ? "#32836f" : "#67a059", i * 14, 2, -4, 16, h, 2, 7);
+      }
+      boat(12, 12, white);
+      break;
+    case "Quảng Trị":
+      terrace(87);
+      gate(0, 2, 61, 23, brick);
+      for (const side of [-1, 1]) {
+        box(brick, side * 33, 2, 0, 12, 15, 26);
+        for (let i = 0; i < 4; i++)
+          box("#d18353", side * (12 + 7 * i), 25, 9, 4, 3, 5);
+      }
+      box(white, 0, 25, 0, 20, 3, 22);
+      flag(0, 28, 25);
+      break;
+    case "Tam Kỳ":
+    case "Tuy Hòa": {
+      const single = place === "Tuy Hòa";
+      terrace(single ? 65 : 90);
+      for (const x of single ? [0] : [-26, 0, 26]) {
+        const w = single ? 31 : 20,
+          h = single ? 35 : x ? 22 : 30;
+        box("#8d3523", x, 2, 0, w + 4, 5, w);
+        box(brick, x, 7, 0, w, h, w - 3);
+        for (const side of [-1, 1])
+          for (const dx of [0.31, 0.46])
+            box("#df7940", x + side * w * dx, 7, w / 2, 2, h, 5);
+        arch(ink, x, 7, w / 2, 4, h * 0.45);
+        for (let i = 0; i < 3; i++) {
+          const d = w + 3 - i * w * 0.23;
+          box("#a83d23", x, 7 + h + i * 6, 0, d, 2, d);
+          box("#d16a39", x, 9 + h + i * 6, 0, d - 4, 4, d - 4);
+        }
+        round(single ? white : brick, x, h + 25, 0, 4, 9, 0, 5);
+      }
+      if (single) {
+        tree(-24, -4, 21);
+        tree(23, 4, 25, true);
+      }
       break;
     }
+    case "Quảng Ngãi":
+      rock(0, 4, 0, 38, 12, 18, green);
+      box("#78a746", 0, 12, 0, 55, 3, 20);
+      front("#ffbc48", 0, 15, 0, 25, 14, 16);
+      roof(0, 29, 0, 34, 9, 24);
+      tree(-21, 0, 30);
+      tree(20, 2, 31);
+      break;
+    case "Cam Ranh":
+      lagoon(88, 38);
+      for (const x of [-29, 28]) {
+        rock(x, 4, -6, 14, 8, 11, "#ebc17e");
+        palm(x, -3);
+      }
+      boat(-5, 7, white);
+      round(wood, 0, 10, 7, 0.8, 32);
+      for (let i = 0; i < 12; i++)
+        box(white, -8 + i * 0.6, 14 + 2 * i, 7, 15 - i * 1.2, 2, 1);
+      break;
+    case "Pleiku":
+      lagoon(85, 39);
+      for (let i = -3; i <= 3; i++) {
+        const h = 15 + Math.abs(i) * 6;
+        round(wood, i * 11, 2, -10, 1, h);
+        round(i % 2 ? green : "#237765", i * 11, 8, -10, 8, h, 0, 6);
+      }
+      box(wood, 0, 4, 9, 11, 2, 22);
+      for (const x of [-5, 5])
+        for (const z of [2, 10, 17]) round(wood, x, 1, z, 1, 10);
+      break;
+    case "Kon Tum":
+      terrace(77);
+      for (const x of [-21, -7, 7, 21])
+        for (const z of [-9, 9]) round(wood, x, 2, z, 1.6, 13);
+      front("#ce7f38", 0, 15, 0, 47, 12, 21);
+      for (const side of [-1, 1]) {
+        pieces.push({
+          geometry: new THREE.BoxGeometry(58, 2, 48),
+          position: [0, 49, side * 8],
+          rotation: [side * 1.23, 0, 0],
+          color: "#e7aa40",
+        });
+        for (let i = -3; i <= 3; i++)
+          pieces.push({
+            geometry: new THREE.BoxGeometry(1, 2, 50),
+            position: [i * 9, 49, side * 9],
+            rotation: [side * 1.23, 0, 0],
+            color: wood,
+          });
+      }
+      box(wood, 0, 71, 0, 61, 2, 3);
+      for (let i = 0; i < 7; i++)
+        box(wood, 0, 2 + i * 2, 19 - i * 1.4, 9, 2, 2);
+      break;
+    case "Sóc Trăng":
+      terrace(86);
+      front("#e9942b", 0, 2, 0, 49, 22, 21, 5);
+      for (let i = 0; i < 3; i++)
+        roof(0, 24 + i * 8, 0, 64 - i * 12, 12, 34 - i * 6, i % 2 ? red : sun);
+      for (const x of [-33, 33]) {
+        round(sun, x, 2, 0, 5, 23, 3, 6);
+        round(sun, x, 25, 0, 5, 16, 0, 6);
+      }
+      break;
+    case "Bạc Liêu":
+      lagoon(90, 35);
+      for (const x of [-28, 0, 28]) {
+        const h = x ? 31 : 46,
+          r = x ? 13 : 18,
+          z = x ? -7 : 6;
+        round(white, x, 2, z, 2.1, h, 1);
+        round(red, x, 2, z, 2.3, 5);
+        ball(ink, x, h, z, 2, 2, 3);
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI * 2) / 3 + x * 0.06;
+          box(
+            white,
+            x - (Math.sin(a) * r) / 2,
+            h + ((Math.cos(a) - 1) * r) / 2,
+            z + 2,
+            2.3,
+            r,
+            1.5,
+            a,
+          );
+        }
+      }
+      break;
+    case "Bến Tre":
+      lagoon(86, 37);
+      ball("#d9b770", 0, 3, -3, 38, 5, 14);
+      for (const x of [-27, -17, 17, 27]) palm(x, -6);
+      for (const x of [-9, 9]) round(wood, x, 5, 1, 1, 15);
+      round("#d79b41", 0, 19, 1, 17, 12, 1, 8);
+      boat(9, 14, green);
+      break;
+    case "Mỹ Tho":
+      terrace(87);
+      front("#f3be72", 0, 2, 0, 65, 19, 21, 7);
+      front(white, 0, 21, 0, 37, 14, 17);
+      roof(0, 35, 0, 44, 11, 24, sun);
+      for (const x of [-27, 27]) {
+        round(white, x, 21, 0, 7, 12, 6, 8);
+        ball(sun, x, 34, 0, 7, 7, 7);
+        round(ink, x, 40, 0, 2, 6, 0);
+      }
+      break;
     default:
       throw new Error(`Unknown Vietnam board location: ${place}`);
   }

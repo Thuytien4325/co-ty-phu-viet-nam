@@ -156,8 +156,8 @@ function itValidatesCharacterModelFields() {
 }
 
 describe("Protocol v14: lobby kick and GLB character selection", () => {
-  it("bumps PROTOCOL_VERSION to 14", () => {
-    expect(PROTOCOL_VERSION).toBe(14);
+  it("bumps PROTOCOL_VERSION to 15", () => {
+    expect(PROTOCOL_VERSION).toBe(15);
   });
 
   it("accepts a valid lobby kick operation for seats 0..7 and rejects invalid seats or extra fields", () => {

@@ -57,6 +57,21 @@ async function setup({
 afterEach(() => vi.unstubAllGlobals());
 
 describe("local settings", () => {
+  it("persists scenery independently of geography and allows returning to classic", async () => {
+    const store = await setup();
+    store.updateSettings({ boardMap: "world", boardTheme: "neon" });
+    const restored = await setup({
+      values: { [KEY]: store.saved.get(KEY) ?? "" },
+    });
+    expect(restored.getSettings()).toMatchObject({
+      boardMap: "world",
+      boardTheme: "neon",
+    });
+    restored.updateSettings({ boardTheme: undefined });
+    expect(restored.getSettings().boardTheme).toBeUndefined();
+    expect(restored.getSettings().boardMap).toBe("world");
+  });
+
   it("keeps the French fallback outside a browser even when navigator exists", async () => {
     vi.resetModules();
     vi.stubGlobal("window", undefined);

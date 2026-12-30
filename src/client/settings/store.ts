@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { type BoardTheme, isBoardTheme } from "../board-themes.js";
 import { BOARD_ZOOM, clampBoardZoom } from "../board-view.js";
-
 export type ClientSettings = {
+  boardTheme?: BoardTheme;
   version: 1;
   lighting?: "auto" | "day" | "night";
   sound?: boolean;
@@ -68,6 +69,9 @@ function validate(value: unknown, fallback: ClientSettings): ClientSettings {
     ...(typeof record.musicVolume === "number" &&
     Number.isFinite(record.musicVolume)
       ? { musicVolume: Math.min(1, Math.max(0, record.musicVolume)) }
+      : {}),
+    ...(isBoardTheme(record.boardTheme)
+      ? { boardTheme: record.boardTheme }
       : {}),
     ...(record.boardMap === "vietnam" || record.boardMap === "world"
       ? { boardMap: record.boardMap }
@@ -167,6 +171,7 @@ function apply(next: ClientSettings) {
   if (
     next.lighting === settings.lighting &&
     next.sound === settings.sound &&
+    next.boardTheme === settings.boardTheme &&
     next.boardMap === settings.boardMap &&
     next.graphics === settings.graphics &&
     next.boardZoom === settings.boardZoom &&

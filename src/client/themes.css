@@ -1,0 +1,236 @@
+.theme-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  margin: 6px 0;
+  border: 2px solid #ffffffa6;
+  border-radius: 12px;
+  background: #fff9ea;
+  color: #244364;
+  font-size: 14px;
+  font-weight: 800;
+}
+.theme-choice select {
+  min-width: 0;
+  max-width: 62%;
+  font: inherit;
+  color: white;
+  background: #215978;
+  border-radius: 8px;
+  padding: 7px;
+  border: 0;
+  cursor: pointer;
+}
+[data-scenery="island"] {
+  --landscape: radial-gradient(
+    ellipse at 50% 54%,
+    #d0fff4 1%,
+    #4dded5 42%,
+    #149bc2 85%
+  );
+  --roll: #00867d;
+}
+[data-scenery="lantern"] {
+  --landscape: radial-gradient(
+    ellipse at 50% 52%,
+    #238989,
+    #14415c 65%,
+    #291a42
+  );
+  --roll: #bf3324;
+}
+[data-scenery="neon"] {
+  --landscape:
+    linear-gradient(35deg, transparent 48%, #8364ff33 50%, transparent 52%) 0 0
+    / 76px 52px,
+    linear-gradient(-35deg, transparent 48%, #34ffff21 50%, transparent 52%) 0 0
+    / 76px 52px,
+    radial-gradient(ellipse, #60469e, #221d59 65%, #110e36);
+  --roll: #832bd6;
+}
+[data-scenery="cloud"] {
+  --landscape:
+    radial-gradient(ellipse at 25% 18%, #fff6be, transparent 42%),
+    linear-gradient(#ffb6cf, #f8cde5 45%, #aca2ed);
+  --roll: #b44c85;
+}
+.game-shell[data-scenery] .weather,
+.lobby-shell[data-scenery] :is(.welcome-board-preview, .room-preview) {
+  background: var(--landscape);
+}
+.lobby-shell[data-scenery] :is(.welcome-board-preview, .room-preview) {
+  border-radius: 22px;
+  overflow: hidden;
+}
+.game-shell[data-scenery] .weather[data-night="true"] {
+  filter: brightness(0.66);
+}
+.game-shell[data-scenery] .weather[data-sky="storm"] {
+  filter: brightness(0.55) saturate(0.7);
+}
+.game-shell[data-scenery]:not([data-scenery="cloud"]) :is(.sky-bank, .sky-orb) {
+  display: none;
+}
+.game-shell[data-scenery]
+  .decision-panel
+  .roll-button:enabled:not([aria-disabled="true"]) {
+  background: linear-gradient(#ffffff35, transparent 70%), var(--roll);
+  box-shadow:
+    inset 0 2px 0 #ffffff70,
+    0 var(--push) 0 color-mix(in srgb, var(--roll), black 35%);
+}
+[data-scenery="miniature"] {
+  --landscape: radial-gradient(ellipse, #48c3ba, #18788f);
+  --roll: #bf4023;
+}
+.lobby-shell[data-scenery="miniature"]
+  .welcome-board-preview[data-expanded="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+  border-radius: 0;
+}
+.mini-expand {
+  position: absolute;
+  z-index: 4;
+  top: 14px;
+  right: 14px;
+  border-radius: 20px;
+  border: 1px solid #fff9;
+  background: #134643cc;
+  color: white;
+  font-weight: 700;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+
+/* The welcome entrance transform otherwise traps the fixed preview. */
+.lobby-shell[data-scenery="miniature"]
+.welcome-world:has(.welcome-board-preview[data-expanded="true"]) {
+  animation: none;
+  transform: none;
+}
+
+.house-open {
+  width: 100%;
+  cursor: pointer;
+}
+.house-open strong {
+  padding: 6px 11px;
+  background: #215978;
+  color: white;
+  border-radius: 8px;
+}
+.house-dialog {
+  border: 0;
+  padding: clamp(12px, 2vw, 24px);
+  width: min(745px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+  border-radius: 20px;
+  background: #fff9ea;
+  color: #193b4c;
+  box-shadow: 0 10px 44px #08313c66;
+}
+.house-dialog::backdrop {
+  background: #072e45a8;
+}
+.house-dialog header,
+.house-dialog footer,
+.house-tabs,
+.house-levels {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: space-between;
+}
+.house-dialog h2 {
+  font-size: clamp(19px, 3vw, 25px);
+  margin: 0;
+}
+.house-dialog button {
+  background: #e3eee8;
+  border: 0;
+  border-radius: 10px;
+  color: #195165;
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 10px;
+}
+.house-tabs {
+  margin: 16px 0;
+}
+.house-tabs button,
+.house-levels figure {
+  flex: 1;
+  min-width: 0;
+}
+.house-dialog header button {
+  font-size: 24px;
+  padding: 0 10px;
+}
+.house-tabs button[aria-pressed="true"],
+.house-dialog footer button:last-child {
+  color: #fff;
+  background: #11665e;
+}
+.house-levels figure {
+  text-align: center;
+  border-radius: 14px;
+  margin: 0;
+  padding: 4px 0 10px;
+  background: linear-gradient(#cfedf1, #e9f5de);
+  font-weight: 800;
+}
+.house-levels canvas {
+  display: block;
+  width: 100%;
+  max-height: 36dvh;
+  object-fit: contain;
+}
+.house-dialog p {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #416370;
+  margin: 14px 0;
+}
+@media (max-width: 560px) {
+  .house-tabs,
+  .house-levels {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .house-levels canvas {
+    height: min(17dvh, 142px);
+  }
+  .house-tabs button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 490px) {
+  .house-tabs {
+    margin: 6px 0;
+  }
+  .house-dialog p {
+    font-size: 12px;
+    margin: 6px 0;
+  }
+  .house-levels canvas {
+    height: 29dvh;
+  }
+  .house-dialog button {
+    padding: 6px;
+  }
+  .house-dialog {
+    padding: 10px;
+    max-height: 98dvh;
+  }
+}

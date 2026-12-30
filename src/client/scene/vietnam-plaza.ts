@@ -1,5 +1,6 @@
+import type { Palette } from "../board-themes.js";
 // A decorative board emblem. Coordinates are local to the circular dice plaza.
-export function vietnamPlaza(ctx: CanvasRenderingContext2D) {
+export function vietnamPlaza(ctx: CanvasRenderingContext2D, palette?: Palette) {
   ctx.save();
   ctx.rotate(-Math.PI / 4);
   ctx.scale(0.01, 0.01);
@@ -10,8 +11,8 @@ export function vietnamPlaza(ctx: CanvasRenderingContext2D) {
     ctx.fill();
   }
   dot(0, 0, 128, "#116879");
-  dot(0, 0, 124, "#ffd879");
-  dot(0, 0, 120, "#87d8dc");
+  dot(0, 0, 124, palette?.accent ?? "#ffd879");
+  dot(0, 0, 120, palette?.water ?? "#87d8dc");
   ctx.save();
   ctx.clip();
   ctx.strokeStyle = "#ddf8eb";
@@ -73,7 +74,7 @@ export function vietnamPlaza(ctx: CanvasRenderingContext2D) {
   ctx.strokeStyle = "#fff5c9";
   ctx.lineWidth = 5;
   ctx.stroke(land);
-  ctx.fillStyle = "#dc3932";
+  ctx.fillStyle = palette?.land ?? "#dc3932";
   ctx.fill(land);
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {

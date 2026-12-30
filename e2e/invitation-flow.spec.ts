@@ -305,6 +305,7 @@ test("a saved nickname and other-room credentials keep the invitation open until
       name: "Saved guest",
       look: 4,
       glbId: null,
+      houseStyle: "auto",
     });
     return route.fulfill({ status: 200, json: credentials });
   });

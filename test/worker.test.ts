@@ -361,6 +361,48 @@ describe("Authoritative private rooms", () => {
       expect(batch.proofs?.[0].proof.mode).toBe("secure");
     }
   });
+  it("shares house styles before play, locks them on start and restores them on reconnect", async () => {
+    const host = await create();
+    const guest = await join(host.roomCode, "Bo");
+    const a = await connect(host),
+      b = await connect(guest);
+    await a.next("welcome");
+    await b.next("welcome");
+    expect(
+      await roomOp(a, "model", {
+        type: "house-style",
+        seat: 0,
+        style: "garden",
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(b, "other", {
+        type: "house-style",
+        seat: 0,
+        style: "villa",
+      }),
+    ).toBe("not-authorized");
+    // The initial presence broadcast can precede the host's choice.
+    let broadcast = await b.next("lobby");
+    while (!broadcast.lobby.seats[0].houseStyle)
+      broadcast = await b.next("lobby");
+    expect(broadcast.lobby.seats[0].houseStyle).toBe("garden");
+    expect(await roomOp(a, "start", { type: "start", fillBots: true })).toBe(
+      "ack",
+    );
+    await eventsWith(a, "GameCreated");
+    expect(
+      await roomOp(a, "model2", {
+        type: "house-style",
+        seat: 0,
+        style: "stilt",
+      }),
+    ).toBe("game-already-started");
+    const again = await connect(host);
+    expect((await again.next("welcome")).lobby.seats[0].houseStyle).toBe(
+      "garden",
+    );
+  });
   it("lets a player choose whom a skill card hits and keeps it after a reconnect", async () => {
     const host = await create();
     const credentials = [

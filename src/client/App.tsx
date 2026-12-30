@@ -130,6 +130,10 @@ import {
 } from "./ui/WatchBanner.js";
 import "./App.css";
 import "./phone.css";
+import "./themes.css";
+import { sceneFor } from "./board-themes.js";
+import { HouseChoice } from "./ui/HouseChoice.js";
+import { ThemeChoice } from "./ui/ThemeChoice.js";
 
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
@@ -2047,6 +2051,7 @@ function MatchView({
             <BoardScene
               key={game.config.boardRule}
               state={game}
+              houseSeats={room.lobby?.seats}
               glbIds={seatGlbIds}
               customGlbSeats={mySeats}
               selected={decisionSelected}
@@ -2913,6 +2918,8 @@ function App() {
   const [copiedWatch, setCopiedWatch] = useState(false);
   const [audienceHidden, setAudienceHidden] = useState(false);
   const {
+    boardTheme,
+    boardMap,
     boardZoom: zoom,
     boardViewLocked: viewLocked,
     graphics,
@@ -3101,6 +3108,7 @@ function App() {
         join && watch,
         join && watch ? undefined : initialLooks(),
         join && watch ? undefined : initialGlbIds(),
+        houseStyle,
       );
       clearAllCustomGlbs();
       try {
@@ -3180,6 +3188,17 @@ function App() {
   }
   const game = viewState ?? serverState;
   const isGame = credentials && game;
+  const [houseStyle, setHouseStyle] =
+    useState<import("../shared/protocol/index.js").HouseStyle>("auto");
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [expanded]);
   useEffect(() => {
     if (isGame) setHomeSettingsTab(null);
   }, [isGame]);
@@ -3229,6 +3248,11 @@ function App() {
       ? room.lobby.startLandingBonus === true
       : true,
   };
+  const scenery = sceneFor(
+    boardTheme,
+    boardMap === "vietnam",
+    getBoard(game?.config ?? previewConfig).length,
+  );
   const you = room.you?.seat ?? null;
   const leader = you !== null && you === room.lobby?.hostSeat;
   const leaderName = room.lobby?.seats.find(
@@ -3245,6 +3269,7 @@ function App() {
           ? getBoard(game.config).length
           : undefined
       }
+      data-scenery={scenery}
       className={isGame ? "game-shell" : "lobby-shell"}
       data-reduced-motion={reducedMotion}
     >
@@ -3376,6 +3401,12 @@ function App() {
                   </button>
                 ))}
               </fieldset>
+              <ThemeChoice tiles={getBoard(previewConfig).length} />
+              <HouseChoice
+                value={houseStyle}
+                onChange={setHouseStyle}
+                disabled={loading}
+              />
               <div className="welcome-form">
                 <div className="welcome-player-row">
                   <div className="welcome-name-col">
@@ -3485,7 +3516,22 @@ function App() {
             </div>
           )}
           <div className="welcome-world">
-            <div className="welcome-board-preview">
+            <div
+              className="welcome-board-preview"
+              data-expanded={scenery === "miniature" && expanded}
+            >
+              {scenery === "miniature" && (
+                <button
+                  type="button"
+                  className="mini-expand"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded
+                    ? t("Fermer", "Close", "Thu nhỏ")
+                    : t("Agrandir", "Expand", "Phóng to")}
+                </button>
+              )}
               <SceneBoundary
                 onError={() => setPreviewZoomAvailable(false)}
                 fallback={
@@ -3510,12 +3556,17 @@ function App() {
                 >
                   <BoardScene
                     key={previewConfig.boardRule}
+                    previewHouse={houseStyle}
                     state={null}
                     config={previewConfig}
                     selected={null}
                     onSelect={setSelected}
                     preview
-                    zoom={zoom}
+                    zoom={
+                      scenery === "miniature"
+                        ? zoom * (expanded ? 0.83 : 0.9)
+                        : zoom
+                    }
                     viewResetKey={viewResetKey}
                     viewLocked={viewLocked}
                     onWebGlAvailableChange={setPreviewZoomAvailable}
@@ -3577,6 +3628,25 @@ function App() {
               onToggle={room.allowSpectators}
               onCopy={() => void copyWatch()}
             />
+            <ThemeChoice tiles={getBoard(previewConfig).length} />
+            {lobbyCustomGlbSeats.map((seat) => {
+              const person = room.lobby?.seats.find((s) => s.seat === seat);
+              return (
+                <HouseChoice
+                  key={seat}
+                  label={
+                    lobbyCustomGlbSeats.length > 1 ? person?.name : undefined
+                  }
+                  seat={seat}
+                  value={person?.houseStyle ?? "auto"}
+                  disabled={room.pending || roomOffline}
+                  onChange={(style) => {
+                    if (room.houseStyle(seat, style) && seat === you)
+                      setHouseStyle(style);
+                  }}
+                />
+              );
+            })}
             <LobbySeats
               onCharacter={room.character}
               lobby={room.lobby}
@@ -3774,6 +3844,9 @@ function App() {
                   key={previewConfig.boardRule}
                   state={null}
                   config={previewConfig}
+                  previewHouse={
+                    room.lobby?.seats.find((s) => s.seat === you)?.houseStyle
+                  }
                   glbIds={lobbyGlbIds}
                   customGlbSeats={lobbyCustomGlbSeats}
                   selected={null}

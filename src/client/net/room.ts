@@ -97,6 +97,7 @@ export async function enterRoom(
   watch = false,
   looks?: number[],
   glbIds?: (string | null)[],
+  houseStyle?: import("../../shared/protocol/index.js").HouseStyle,
 ): Promise<RoomCredentials> {
   let response: Response;
   try {
@@ -110,13 +111,21 @@ export async function enterRoom(
               ...(watch
                 ? { watch }
                 : {
+                    houseStyle,
                     ...(looks?.[0] !== undefined ? { look: looks[0] } : {}),
                     ...(glbIds !== undefined
                       ? { glbId: glbIds[0] ?? null }
                       : {}),
                   }),
             }
-          : { name, config, bots, looks, ...(glbIds ? { glbIds } : {}) },
+          : {
+              name,
+              config,
+              bots,
+              looks,
+              houseStyle,
+              ...(glbIds ? { glbIds } : {}),
+            },
       ),
     });
   } catch {
@@ -820,6 +829,10 @@ export function useRoom(
         action,
         ...(seat === undefined ? {} : { seat }),
       }),
+    houseStyle: (
+      seat: Seat,
+      style: import("../../shared/protocol/index.js").HouseStyle,
+    ) => lobbyOp({ type: "house-style", seat, style }),
     character: (
       seat: Seat,
       value: number,

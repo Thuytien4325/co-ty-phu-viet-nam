@@ -14,12 +14,12 @@ import {
 import { monumentFlagSpot } from "./town-layout.js";
 import { siteGeometry } from "./vietnam-sites.js";
 
-it("builds a named miniature for every Vietnamese property in both layouts", () => {
-  for (const boardRule of ["legacy", "country"] as const) {
+it("builds a named miniature for every Vietnamese property on all layouts", () => {
+  for (const boardRule of ["legacy", "country", "six", "eight"] as const) {
     const places = getBoard(boardRule)
       .filter((t) => t.kind === "city" || t.kind === "resort")
       .map((t) => tileName(t.index, { boardRule }, "vietnam"));
-    expect(new Set(places).size).toBe(24);
+    expect(new Set(places).size).toBe(getBoard(boardRule).length - 8);
     for (const name of places) {
       expect(sites[name]).toBeTruthy();
       const mesh = siteGeometry(name);

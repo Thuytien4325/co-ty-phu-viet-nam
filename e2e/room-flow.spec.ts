@@ -128,6 +128,7 @@ test("an invitation joins the existing production room and refresh resumes the s
     name: "Invitation guest",
     look: 4,
     glbId: null,
+    houseStyle: "auto",
   });
   const guestCredentials: RoomCredentials = await joined.json();
   expect(guestCredentials.roomCode).toBe(hostCredentials.roomCode);
