@@ -1815,6 +1815,16 @@ test("board pinch and rotation preserve click inspection and Default view resets
       { x: x + 95, y, id: 2 },
     ],
   });
+  // Lifting one finger first must not turn the rest of the pinch into a drag.
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [{ x: x + 95, y, id: 2 }],
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: x - 54, y: y + 28, id: 1 }],
+  });
+  await expect(board).toHaveAttribute("data-board-pitch", "0");
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
@@ -2548,4 +2558,36 @@ test("new zoom input interrupts an active center map transition", async ({
       .filter((raw) => raw.startsWith("{"))
       .map((raw) => (JSON.parse(raw) as { type: string }).type),
   ).toEqual(["sync"]);
+});
+
+test("a black match canvas recovers without reconnecting the room", async ({
+  page,
+}) => {
+  const room = await enterMatch(page);
+  const connections = room.connections();
+  await page.evaluate(() => {
+    const original = WebGL2RenderingContext.prototype.readPixels;
+    Object.defineProperty(WebGL2RenderingContext.prototype, "readPixels", {
+      configurable: true,
+      value(this: WebGL2RenderingContext, ...args: unknown[]) {
+        if (
+          this.canvas instanceof HTMLCanvasElement &&
+          this.canvas.closest('.game-shell [data-low-graphics="false"]') &&
+          args[2] === 1 &&
+          args[3] === 1 &&
+          args[6] instanceof Uint8Array
+        ) {
+          args[6].set([0, 0, 0, 255]);
+          return;
+        }
+        return Reflect.apply(original, this, args);
+      },
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(
+    page.locator('.game-shell .canvas-layer[data-low-graphics="true"]'),
+  ).toHaveAttribute("data-scene-ready", "true", { timeout: 45000 });
+  await expect(page.locator(".player-card")).toHaveCount(4);
+  expect(room.connections()).toBe(connections);
 });

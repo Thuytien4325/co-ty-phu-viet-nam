@@ -1,4 +1,5 @@
 import { getBoard } from "../board/index.js";
+import { CHANCE_CARD_POLARITY } from "./card-polarity.js";
 import type {
   GameEvent,
   GameState,
@@ -66,6 +67,7 @@ function changeOwner(
       const {
         powerCutUntilRound: _round,
         powerCutUntilLap: _cut,
+        roadblock: _roadblock,
         shielded: _shield,
         ...rest
       } = property;
@@ -176,6 +178,9 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...player,
         position: getBoard(state.config).length / 4,
         onIsland: true,
+        ...(state.config.tetGala
+          ? { jailVisits: (player.jailVisits ?? 0) + 1 }
+          : {}),
         islandTurns: 0,
         travelPending: false,
       }));
@@ -194,8 +199,24 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...(event.copied === undefined ? {} : { skillCopied: event.copied }),
       }));
     case "PlayerDebuffed":
+      if (
+        state.config.tetGala &&
+        event.by !== undefined &&
+        event.by !== event.seat &&
+        (event.skipNextTurn ||
+          event.buySurcharge ||
+          (event.rollPenalty ?? 0) !== 0 ||
+          event.prankSafeUntil !== undefined)
+      )
+        state = updatePlayer(state, event.by, (p) => ({
+          ...p,
+          pranksLanded: (p.pranksLanded ?? 0) + 1,
+        }));
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
+        ...(event.prankSafeUntil === undefined
+          ? {}
+          : { prankSafeUntil: event.prankSafeUntil }),
         ...(event.rollPenalty === undefined
           ? {}
           : { rollPenalty: event.rollPenalty, rollPenaltyBy: event.by }),
@@ -297,6 +318,11 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
     case "PurchaseUnaffordable":
       return state;
     case "RentPaid":
+      if (state.config.tetGala && event.amount > 0)
+        state = updatePlayer(state, event.seat, (p) => ({
+          ...p,
+          rentSpent: (p.rentSpent ?? 0) + event.amount,
+        }));
       if (
         state.config.huntRules &&
         state.config.wantedMode !== false &&
@@ -345,6 +371,10 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
       return {
         ...updatePlayer(state, event.seat, (player) => ({
           ...player,
+          ...(state.config.tetGala &&
+          CHANCE_CARD_POLARITY[event.card] === "beneficial"
+            ? { luckyDraws: (player.luckyDraws ?? 0) + 1 }
+            : {}),
           heldCards:
             event.kept &&
             (event.card === "Guardian Angel" ||
@@ -368,6 +398,15 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
             ? { ...property, level: event.level }
             : property,
         ),
+      };
+    case "RoadblockChanged":
+      return {
+        ...state,
+        properties: state.properties.map((property) => {
+          if (property.tile !== event.tile) return property;
+          const { roadblock: _old, ...rest } = property;
+          return event.raised ? { ...rest, roadblock: true } : rest;
+        }),
       };
     case "ShieldRaised":
     case "ShieldBroken":

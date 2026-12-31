@@ -269,3 +269,81 @@
     max-width: min(88vw, 340px);
   }
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .market-dialog {
+    width: min(
+      540px,
+      calc(
+        100vw -
+        24px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+    font-size: 14px;
+    max-height: calc(100dvh - 18px - env(safe-area-inset-bottom));
+  }
+  .market-dialog header {
+    padding: 6px 12px;
+    gap: 10px;
+  }
+  .market-dialog header svg {
+    width: 38px;
+    height: 38px;
+  }
+  .market-dialog header h2 {
+    font-size: 17px;
+    margin: 0;
+  }
+  .market-dialog .market-body {
+    padding: 6px 12px 10px;
+    gap: 5px;
+  }
+  .market-dialog .market-body p {
+    font-size: 13px;
+  }
+  .market-dialog .market-body .event-chip {
+    margin: 0;
+  }
+  .market-dialog .auction-actions {
+    position: sticky;
+    bottom: 0;
+    background: #fffaf0;
+    padding-block: 3px;
+  }
+  .market-dialog .auction-actions button {
+    min-height: 40px;
+    padding-block: 6px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .market-dialog .market-body:has(.market-option) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+  .market-body:has(.market-option) > :not(.market-option) {
+    grid-column: 1 / -1;
+  }
+  .market-dialog .market-body .market-option {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 6px;
+    min-height: 56px;
+  }
+}
+
+.market-dialog .declare-loss {
+  min-height: 40px;
+  border: 1px solid #dbaba3;
+  background: #fff4ef;
+  color: #96251d;
+  border-radius: 10px;
+  font-weight: 700;
+}
+.market-dialog .market-option.confirm-loss {
+  background: #ad2a20;
+  color: white;
+}

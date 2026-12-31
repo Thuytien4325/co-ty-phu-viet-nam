@@ -22,6 +22,7 @@ export type SeatInfo = {
   readonly seat?: Seat;
 };
 export type GameConfig = {
+  readonly tetGala?: boolean;
   readonly taiXiuTile?: boolean;
   readonly roundPowerCut?: boolean;
   readonly marketEvents?: boolean;
@@ -30,7 +31,7 @@ export type GameConfig = {
    * stop at 110% of the land price and each turn lasts at most ten seconds.
    */
   readonly auctionRule?: "classic" | "quick";
-  /** A room may turn the sale of declined land off. Absent means on. */
+  /** Legacy matches only. Absent means on in old snapshots. */
   readonly auctions?: boolean;
   readonly disasterRules?: boolean;
   readonly huntRules?: boolean;
@@ -38,6 +39,7 @@ export type GameConfig = {
   readonly partyRules?: boolean;
   readonly partyThrows?: boolean;
   readonly vietnamEvents?: boolean;
+  readonly weather?: ("clear" | "cloudy" | "rain" | "storm" | "snow")[];
   readonly partyEffects?: boolean;
   readonly partyCooldown?: number;
   readonly partyFrequency?: number;
@@ -51,6 +53,8 @@ export type GameConfig = {
   readonly trollScaleRule?: "50-400";
   /** Rules 23+: 20 funny Vietnamese Chance cards join the reworked Chance deck. */
   readonly trollChance?: boolean;
+  /** Rules 28+: building pranks, player-selected lots and skills 12-14. */
+  readonly housePranks?: boolean;
   /** Rules 27+: a rent shield copied by Asking for Vibes (10) works and is spent. */
   readonly copiedShields?: boolean;
   /**
@@ -180,11 +184,25 @@ export const TROLL_CHANCE_CARDS = [
   "Scrap Sale",
   "Fortune Teller",
 ] as const;
+export const HOUSE_PRANKS = [
+  "Brick Delivery",
+  "Wrong Address",
+  "Bubble Tea Roof",
+] as const;
+export const CHOICE_CARDS = [
+  "Raise Road",
+  "Land Tour",
+  "Film Crew",
+  "Dog Chase",
+  "Cash on Delivery",
+] as const;
 export type TrollChanceCard = (typeof TROLL_CHANCE_CARDS)[number];
 export type ChanceCard =
+  | (typeof CHOICE_CARDS)[number]
   | (typeof CHANCE_CARDS)[number]
   | MarketCard
-  | TrollChanceCard;
+  | TrollChanceCard
+  | (typeof HOUSE_PRANKS)[number];
 export const BANK_TERMS = {
   principal: 100_000,
   maturity: 120_000,
@@ -205,6 +223,8 @@ export const BAD_CHANCE_CARDS: readonly ChanceCard[] = [
 ];
 /** Attacks a Shield absorbs: the first one aimed at a shielded property. */
 export const SHIELDED_CARDS: readonly ChanceCard[] = [
+  "Dog Chase",
+  "Cash on Delivery",
   "Earthquake",
   "Power Cut",
   "Forced Sale",
@@ -213,6 +233,7 @@ export const SHIELDED_CARDS: readonly ChanceCard[] = [
 export type RentCard = "Guardian Angel" | "Coupon";
 export type KeepCard = RentCard | "Escape";
 export type TargetCard =
+  | (typeof CHOICE_CARDS)[number]
   | "Earthquake"
   | "Land Swap"
   | "Contractor"
@@ -222,6 +243,10 @@ export type TargetCard =
   | "Patron"
   | "Gift";
 export type PlayerState = {
+  readonly rentSpent?: number;
+  readonly jailVisits?: number;
+  readonly pranksLanded?: number;
+  readonly luckyDraws?: number;
   readonly account?: BankAccount | null;
   readonly skill?: number;
   /** Round from which a used skill card works again. */
@@ -239,6 +264,7 @@ export type PlayerState = {
   readonly skipNextTurnBy?: Seat;
   /** First round in which Dinner Call (9) may hit this player again. */
   readonly skipSafeUntil?: number;
+  readonly prankSafeUntil?: number;
   readonly freeNextRent?: boolean;
   readonly chosenRoll?: boolean;
   readonly character?: number;
@@ -267,6 +293,7 @@ export type PropertyState = {
   readonly powerCutUntilLap?: number;
   readonly silencedUntilRound?: number;
   /** Shield: absorbs the next attack card aimed at this property. */
+  readonly roadblock?: true;
   readonly shielded?: true;
 };
 type DecisionBase = { readonly seat: Seat; readonly deadline: number };
@@ -375,6 +402,7 @@ export const VIETNAM_EVENTS = [
 ] as const;
 export const DISASTERS = ["lightning", "quake", "hail"] as const;
 export type WorldEvent = {
+  readonly midnight?: boolean;
   readonly racers?: readonly Seat[];
   readonly kind:
     | (typeof WORLD_EVENTS)[number]
@@ -577,6 +605,7 @@ export type PlayerDebuffedEvent = {
   readonly buySurcharge?: boolean;
   readonly skipNextTurn?: boolean;
   readonly skipSafeUntil?: number;
+  readonly prankSafeUntil?: number;
   readonly freeNextRent?: boolean;
   readonly chosenRoll?: boolean;
 };
@@ -707,6 +736,12 @@ export type GameEvent =
       readonly seat: Seat;
       readonly tile: number;
     }
+  | {
+      readonly type: "RoadblockChanged";
+      readonly seat: Seat;
+      readonly tile: number;
+      readonly raised: boolean;
+    }
   /** An attack card hit a shield: the shield breaks and the attack is lost. */
   | {
       readonly type: "ShieldBroken";
@@ -773,11 +808,16 @@ export type Action =
   | { readonly type: "PayIsland" }
   | { readonly type: "UseEscapeCard" }
   | { readonly type: "Travel"; readonly tile: number }
+  | { readonly type: "DeclareBankruptcy" }
   | { readonly type: "Decline" }
   | { readonly type: "Buy"; readonly level: BuildLevel }
   | { readonly type: "Build"; readonly level: BuildLevel }
   | { readonly type: "Buyout" }
-  | { readonly type: "Sell"; readonly tile: number }
+  | {
+      readonly type: "Sell";
+      readonly tile: number;
+      readonly additional?: readonly number[];
+    }
   | { readonly type: "ChooseHost"; readonly tile: number }
   | { readonly type: "ChooseTarget"; readonly tile: number }
   | {

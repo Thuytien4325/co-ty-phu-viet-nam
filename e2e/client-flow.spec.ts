@@ -488,11 +488,19 @@ test("room lobby board fills its preview across desktop sizes", async ({
         );
       };
       const brand = left(".topbar .brand");
-      return [".room-lobby", ".lobby-connection", ".lobby-footer"].map(
-        (selector) => Math.abs(left(selector) - brand),
+      return [".room-lobby", ".lobby-footer"].map((selector) =>
+        Math.abs(left(selector) - brand),
       );
     });
     for (const offset of alignment) expect(offset).toBeLessThan(2);
+    const status = await page
+      .locator(".room-heading .lobby-connection")
+      .boundingBox();
+    if (!status) throw new Error("Expected room connection status");
+    expect(status.x).toBeGreaterThan(controls.x);
+    expect(status.x + status.width).toBeLessThan(controls.x + controls.width);
+    expect(status.y).toBeGreaterThan(controls.y);
+    expect(status.y + status.height).toBeLessThan(controls.y + controls.height);
     await page.screenshot({
       path: `.local/verification/lobby-board-${size.width}.png`,
       fullPage: true,

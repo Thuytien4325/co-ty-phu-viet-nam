@@ -52,7 +52,7 @@ export function tiledRoof() {
   return geometry;
 }
 
-export function hoiAnHouse(night = false) {
+export function hoiAnHouse(night = false, tet = false) {
   type Piece = Parameters<typeof bake>[0][number];
   const fixed: Piece[] = [],
     paint: Piece[] = [];
@@ -77,8 +77,19 @@ export function hoiAnHouse(night = false) {
     teal = night ? "#fff991" : "#174e4a";
   block("#ffffff", 0, 0.022, 0, 0.25, 0.044, 0.28, paint);
   block(ochre, 0, 0.135, 0, 0.218, 0.19, 0.233);
+  // A painted dado below the windows keeps the ochre facade visible.
+  block("#ffffff", 0, 0.064, 0, 0.221, 0.04, 0.236, paint);
   block(wood, 0, 0.202, 0, 0.237, 0.022, 0.255);
   for (const side of [-1, 1]) {
+    if (tet) {
+      for (const x of [-0.055, 0.055]) {
+        block("#d41724", x, 0.122, side * 0.136, 0.019, 0.129, 0.008);
+        for (const y of [0.09, 0.123, 0.156])
+          block("#ffd359", x, y, side * 0.142, 0.009, 0.014, 0.005);
+      }
+      block("#d41724", 0, 0.203, side * 0.145, 0.132, 0.028, 0.009);
+      block("#ffdb52", 0, 0.203, side * 0.152, 0.074, 0.01, 0.006);
+    }
     block(wood, 0, 0.112, side * 0.119, 0.087, 0.14, 0.012);
     block("#f2b54a", 0, 0.112, side * 0.126, 0.006, 0.134, 0.004);
     for (const x of [-0.082, 0.082]) {
@@ -127,11 +138,15 @@ export function hoiAnHouse(night = false) {
   for (const x of [-0.091, 0.091]) {
     block(wood, x, 0.354, 0, 0.014, 0.035, 0.02);
     fixed.push({
-      geometry: new THREE.SphereGeometry(0.022, 8, 6),
+      geometry: new THREE.SphereGeometry(tet ? 0.029 : 0.022, 8, 6),
       position: [x, 0.169, 0.155],
       scale: [1, 1.3, 1],
-      color: "#f52916",
+      color: tet && night ? "#ff9036" : "#f52916",
     });
+    if (tet) {
+      block("#ffdb5d", x, 0.17, 0.155, 0.061, 0.008, 0.061);
+      block("#ffcf42", x, 0.119, 0.155, 0.013, 0.035, 0.013);
+    }
     block("#ffce52", x, 0.134, 0.155, 0.009, 0.025, 0.009);
   }
   block("#ffffff", 0, 0.217, 0.153, 0.245, 0.021, 0.02, paint);
@@ -369,4 +384,72 @@ export function chuaThapGeo(night = false) {
     color: "#f4c24f",
   });
   return bake(parts);
+}
+
+// The entire courtyard stays inside the 1 x 0.56 building band.
+// The tree is instanced separately so it can give way to the third house.
+export function courtyard(tet: boolean, night: boolean) {
+  type Part = Parameters<typeof bake>[0][number];
+  const paving: Part[] = [],
+    tree: Part[] = [];
+  function slab(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: string,
+  ) {
+    paving.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      position: [x, y, z],
+      color,
+    });
+  }
+  slab(0, 0.008, 0, 0.928, 0.016, 0.515, "#d8bd90");
+  slab(0, 0.018, 0, 0.902, 0.01, 0.49, "#96bc68");
+  slab(0, 0.025, 0, 0.427, 0.009, 0.472, "#f2d8ac");
+  for (const side of [-1, 1]) {
+    slab(0, 0.032, side * 0.203, 0.152, 0.01, 0.054, "#fff2d0");
+    for (const x of [-0.313, 0.313]) {
+      slab(x, 0.042, side * 0.202, 0.224, 0.041, 0.065, "#b96d48");
+      slab(x, 0.068, side * 0.202, 0.229, 0.042, 0.073, "#44833d");
+      for (const offset of [-0.072, 0, 0.072]) {
+        paving.push({
+          geometry: new THREE.IcosahedronGeometry(0.028, 0),
+          position: [x + offset, 0.094, side * 0.201],
+          color: offset === 0 ? "#ffe357" : tet ? "#ff6478" : "#fff3c8",
+        });
+      }
+    }
+  }
+  tree.push({
+    geometry: new THREE.CylinderGeometry(0.013, 0.026, 0.17, 6),
+    position: [0.319, 0.107, 0],
+    color: "#76472b",
+  });
+  for (const [dx, y, z, r, color] of [
+    [0, 0.204, 0, 0.112, tet ? "#fda126" : "#54993c"],
+    [-0.044, 0.247, 0.01, 0.073, tet ? "#ffce37" : "#8ac443"],
+    [0.045, 0.178, 0.039, 0.067, tet ? "#ffbe28" : "#69ae45"],
+  ] as const) {
+    tree.push({
+      geometry: new THREE.DodecahedronGeometry(r, 0),
+      position: [0.319 + dx, y, z],
+      color,
+    });
+  }
+  for (const [x, y] of [
+    [0.254, 0.218],
+    [0.359, 0.246],
+    [0.324, 0.172],
+  ]) {
+    tree.push({
+      geometry: new THREE.IcosahedronGeometry(0.028, 0),
+      position: [x, y, 0.09],
+      color: tet ? (night ? "#fff391" : "#fff0ad") : "#ff9623",
+    });
+  }
+  return { paving: bake(paving), tree: bake(tree) };
 }

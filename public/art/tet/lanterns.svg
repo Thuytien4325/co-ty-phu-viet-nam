@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 320 320"><title>Đèn lồng</title>
+<defs>
+ <radialGradient id="silk" cx=".42" cy=".38" r=".62"><stop stop-color="#ff9945"/><stop offset=".55" stop-color="#fb4121"/><stop offset=".9" stop-color="#c01424"/><stop offset="1" stop-color="#8b1028"/></radialGradient>
+ <linearGradient id="gold"><stop stop-color="#d87419"/><stop offset=".4" stop-color="#fff294"/><stop offset=".75" stop-color="#f8b732"/><stop offset="1" stop-color="#b44d19"/></linearGradient>
+ <g id="bloom">
+  <path d="M0-7C-18-28 12-33 10-10C29-20 33 5 12 6C30 22 5 34 0 13C-9 33-31 17-13 5C-34 0-21-23 0-7" fill="currentColor" stroke="#ffe5b0" stroke-width="1.5"/>
+  <circle r="8" fill="#ee542b"/><path d="M-10-6 9 6M-6 10 6-10M-1-12 1 12M-12 1 12-1" stroke="#fff5a1" stroke-width="2"/><circle r="4" fill="#ffdf54"/>
+ </g>
+ <g id="light">
+  <path d="M0 34v52" stroke="#bc351d" stroke-width="3"/>
+  <path d="M0 47l7 9-7 9-7-9Z" fill="#ffe475" stroke="#ae371b" stroke-width="2"/>
+  <path d="M-5 69h10l4 31-9 4-9-4Z" fill="#c72723"/><path d="M-3 73l-2 26M1 74v26M4 74l2 24" stroke="#ff9e39" stroke-width="2"/>
+  <circle cy="70" r="6" fill="url(#gold)"/>
+  <path d="M-16-40C-70-34-67 35-16 40H16C67 35 70-34 16-40Z" fill="url(#silk)" stroke="#ac2318" stroke-width="2"/>
+  <g fill="none" stroke="#ffd274" stroke-width="1.7"><path d="M-14-39C-43-31-45 30-14 39M14-39C43-31 45 30 14 39M-7-40C-18-29-18 29-7 40M7-40C18-29 18 29 7 40"/><path d="M-47-23Q0-37 47-23M-47 23Q0 37 47 23"/></g>
+  <rect x="-19" y="-46" width="38" height="9" rx="3" fill="url(#gold)" stroke="#a04412"/>
+  <rect x="-19" y="37" width="38" height="9" rx="3" fill="url(#gold)" stroke="#a04412"/>
+  <path d="M0-22 22 0 0 22-22 0Z" fill="#c11820" stroke="#ffd76f" stroke-width="2"/>
+  <use xlink:href="#bloom" color="#ffdd59" transform="scale(.59)"/>
+ </g>
+ <g id="leaf"><path d="M0 0Q10-29 40-21Q27 1 0 0" fill="#126451"/><path d="M0 0 30-18" stroke="#88ab65" stroke-width="2"/></g>
+</defs>
+<path d="M-6 6Q67 73 153 59T322-10" fill="none" stroke="#ab471e" stroke-width="3"/>
+<path d="M-2 2Q67 69 153 55T320-14" fill="none" stroke="#ffcd57" stroke-width="2"/>
+<path d="M80 52v66M202 47v34" stroke="#ac391f" stroke-width="3"/>
+<use xlink:href="#light" transform="translate(80 158) rotate(5) scale(1.22)"/>
+<use xlink:href="#light" transform="translate(202 104) rotate(-6) scale(.74)"/>
+<path d="M-8 107Q12 67 50 39L119 21 181 31 215 11 249 12 227 7 211 7 180 24 121 13 69 23 95-1 72-4 37 27-5 60Z" fill="#642831"/>
+<path d="M31 56 76 56 109 78 165 71M114 19 149-5M161 27 186 6" stroke="#763439" stroke-width="5" fill="none"/>
+<use xlink:href="#leaf" transform="translate(39 36) rotate(100)"/>
+<use xlink:href="#leaf" transform="translate(102 70) rotate(69)"/>
+<use xlink:href="#leaf" transform="translate(153 31) rotate(62) scale(.8)"/>
+<use xlink:href="#leaf" transform="translate(214 12) rotate(55) scale(.8)"/>
+<g color="#ff8591">
+<use xlink:href="#bloom" transform="translate(16 73) rotate(24) scale(1.2)"/>
+<use xlink:href="#bloom" transform="translate(72 42) rotate(-13) scale(.85)"/>
+<use xlink:href="#bloom" transform="translate(142 28) rotate(-8) scale(.77)"/>
+<use xlink:href="#bloom" transform="translate(114 73) scale(.6)"/>
+<use xlink:href="#bloom" transform="translate(208 13) scale(.57)"/>
+</g>
+<g color="#ffcb2e">
+<use xlink:href="#bloom" transform="translate(34 22) scale(1.17)"/>
+<use xlink:href="#bloom" transform="translate(94 13) rotate(14) scale(.91)"/>
+<use xlink:href="#bloom" transform="translate(165 70) scale(.51)"/>
+<use xlink:href="#bloom" transform="translate(174 29) scale(.45)"/>
+</g>
+<path d="M153 170q0 14 11 15-11 1-11 15-1-14-12-15 11-1 12-15M253 90q0 11 8 12-8 0-8 11 0-10-9-11 9-1 9-12M32 235q0 10 8 11-8 0-8 11 0-10-9-11 9-1 9-11" fill="#ffe683"/>
+</svg>

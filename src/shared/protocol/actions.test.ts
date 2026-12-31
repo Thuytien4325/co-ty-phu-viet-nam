@@ -50,11 +50,11 @@ describe("Character looks and skill cards in the lobby", () => {
       expect(lobby({ type: "character", seat: 0, value })).toBe(true);
     expect(lobby({ type: "character", seat: 0, value: 74844 })).toBe(false);
   });
-  it("accepts skill cards 0 to 11 only", () => {
-    expect(lobby({ type: "character", seat: 0, value: 0, skill: 11 })).toBe(
+  it("accepts skill cards 0 to 14 only", () => {
+    expect(lobby({ type: "character", seat: 0, value: 0, skill: 14 })).toBe(
       true,
     );
-    expect(lobby({ type: "character", seat: 0, value: 0, skill: 12 })).toBe(
+    expect(lobby({ type: "character", seat: 0, value: 0, skill: 15 })).toBe(
       false,
     );
   });

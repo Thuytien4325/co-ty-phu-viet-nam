@@ -401,3 +401,54 @@
     outline-offset: -3px;
   }
 }
+
+.room-weather-choice {
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.room-weather-choice legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+.room-weather-choice div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.room-weather-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: 12px;
+  border: 1px solid #b6c7c8;
+  background: #fffdf7;
+  cursor: pointer;
+}
+.room-weather-choice label:has(:checked) {
+  background: #e1f4fa;
+  border-color: #4993a8;
+  color: #11485b;
+}
+.room-weather-choice input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #116780;
+}
+.room-weather-choice small {
+  display: block;
+  color: #47666c;
+  margin-top: 4px;
+  font-weight: 500;
+  font-size: 13px;
+}
+.room-weather-choice:disabled label {
+  cursor: default;
+}

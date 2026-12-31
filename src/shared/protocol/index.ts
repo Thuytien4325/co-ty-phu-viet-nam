@@ -53,10 +53,15 @@ export const RoomConfigSchema = z
     botCanBuild: z.boolean().default(true),
     botDifficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
     giftCanBankrupt: z.boolean().default(true),
-    auctions: z.boolean().default(true),
+    auctions: z.boolean().default(false),
     wantedMode: z.boolean().optional(),
     partyThrows: z.boolean().optional(),
     vietnamEvents: z.boolean().optional(),
+    weather: z
+      .array(z.enum(["clear", "cloudy", "rain", "storm", "snow"]))
+      .max(5)
+      .refine((items) => new Set(items).size === items.length)
+      .optional(),
     partyEffects: z.boolean().optional(),
     partyCooldown: z
       .union([z.literal(1), z.literal(3), z.literal(5)])
@@ -124,10 +129,17 @@ export const ActionSchema = z.discriminatedUnion("type", [
     .strict(),
   z.object({ type: z.literal("PayIsland") }).strict(),
   z.object({ type: z.literal("UseEscapeCard") }).strict(),
+  z.object({ type: z.literal("DeclareBankruptcy") }).strict(),
   z.object({ type: z.literal("Decline") }).strict(),
   z.object({ type: z.literal("Buyout") }).strict(),
   z.object({ type: z.literal("Travel"), tile }).strict(),
-  z.object({ type: z.literal("Sell"), tile }).strict(),
+  z
+    .object({
+      type: z.literal("Sell"),
+      tile,
+      additional: z.array(tile).min(1).max(47).optional(),
+    })
+    .strict(),
   z.object({ type: z.literal("ChooseHost"), tile }).strict(),
   z.object({ type: z.literal("ChooseTarget"), tile }).strict(),
   z
@@ -159,6 +171,12 @@ export const ReactionSchema = z.enum([
   "kiss",
   "flowers",
   "brick",
+  "ufo",
+  "buffalo",
+  "bees",
+  "pit",
+  "magnet",
+  "rocket",
   "slipper",
   "stink",
   "frog",
@@ -235,7 +253,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
         z
           .object({
             type: z.literal("character"),
-            skill: z.number().int().min(0).max(11).optional(),
+            skill: z.number().int().min(0).max(14).optional(),
             color: z.number().int().min(0).max(11).optional(),
             glbId: GlbIdSchema.nullable().optional(),
             seat,
@@ -391,6 +409,8 @@ export type LobbyState = {
   readonly skillTargets?: boolean;
   readonly auctionRule?: "quick" | "classic";
   readonly trollChance?: boolean;
+  readonly tetGala?: boolean;
+  readonly housePranks?: boolean;
   readonly marketEvents?: boolean;
   readonly sellBeyondDebt?: boolean;
   readonly worldTourRule: WorldTourRule;

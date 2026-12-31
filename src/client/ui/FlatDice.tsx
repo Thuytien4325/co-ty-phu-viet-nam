@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { DiceRolledEvent } from "../../shared/engine/index.js";
 import { diceThrow, jolt, lift, travel } from "../dice-throw.js";
 import { director } from "../director/director.js";
+import { useSettings } from "../settings/store.js";
 import { PLAYER_COLORS } from "./board-display.js";
 import "./FlatDice.css";
 
@@ -19,6 +20,7 @@ const pips = [
 // The lightweight board has no WebGL scene. Follow the same event clock and
 // show the server's faces to both the roller and everyone else in the room.
 export default function FlatDice() {
+  const { tetTheme = true } = useSettings();
   const [roll, setRoll] = useState<{
     event: DiceRolledEvent;
     rate: number;
@@ -134,17 +136,28 @@ export default function FlatDice() {
                   width="60"
                   height="60"
                   rx="12"
-                  fill={PLAYER_COLORS[event.seat]}
+                  fill={tetTheme ? "#bd1126" : PLAYER_COLORS[event.seat]}
+                  stroke={tetTheme ? "#ffdb62" : undefined}
+                  strokeWidth="3"
                 />
-                {pips[face].map((pip) => (
-                  <circle
-                    key={pip}
-                    cx={15 + 15 * (pip % 3)}
-                    cy={15 + 15 * Math.floor(pip / 3)}
-                    r="5"
-                    fill="#fffdf4"
-                  />
-                ))}
+                {pips[face].map((pip) =>
+                  tetTheme ? (
+                    <path
+                      key={pip}
+                      fill="#ffdf65"
+                      transform={`translate(${15 + 15 * (pip % 3)} ${15 + 15 * Math.floor(pip / 3)})`}
+                      d="M-2 -3 Q0 -9 2 -3 Q9 -3 3 2 Q5 8 0 4 Q-5 8 -3 2 Q-9 -3 -2 -3Z"
+                    />
+                  ) : (
+                    <circle
+                      key={pip}
+                      cx={15 + 15 * (pip % 3)}
+                      cy={15 + 15 * Math.floor(pip / 3)}
+                      r="5"
+                      fill="#fffdf4"
+                    />
+                  ),
+                )}
               </svg>
             </motion.div>
           </div>

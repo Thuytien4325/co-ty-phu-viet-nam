@@ -8,8 +8,21 @@
   cursor: grabbing;
 }
 .canvas-layer:focus-visible {
-  outline: 3px solid #174b61;
-  outline-offset: -4px;
+  outline: none;
+}
+.canvas-layer:focus-visible::after {
+  content: "⌨ " attr(aria-label);
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #153950;
+  color: white;
+  border: 2px solid white;
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 12px;
+  pointer-events: none;
 }
 .sale-labels {
   position: absolute;

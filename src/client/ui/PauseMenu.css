@@ -1026,3 +1026,108 @@
     animation: none;
   }
 }
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  .pause-dialog,
+  .pause-dialog[data-tab] {
+    --panel-height: calc(100dvh - 18px - env(safe-area-inset-bottom, 0px));
+    width: min(
+      760px,
+      calc(
+        100vw -
+        24px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+    max-height: var(--panel-height);
+    overflow: hidden;
+  }
+  .pause-dialog-header {
+    margin: 0;
+    padding: 6px 54px;
+    min-height: 46px;
+    border-radius: 0;
+    box-shadow: inset 0 -3px #e5b344;
+  }
+  .pause-dialog-header h2 {
+    font-size: 19px;
+  }
+  .pause-dialog-header :is(.pause-back, .pause-close) {
+    width: 38px;
+    height: 38px;
+    top: 3px;
+  }
+  .pause-dialog-body,
+  .pause-dialog[data-debug="true"] .pause-dialog-body {
+    max-height: calc(var(--panel-height) - 46px);
+    padding: 10px 14px 14px;
+  }
+  .pause-dialog .pause-note,
+  .pause-dialog .pause-request {
+    margin: 0 0 8px;
+    font-size: 13px;
+  }
+  .pause-dialog .pause-action {
+    padding: 7px 10px;
+    min-height: 42px;
+    font-size: 14px;
+  }
+  .pause-menu-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pause-dialog[data-tab] .pause-dialog-body {
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--panel-height) - 46px);
+    padding: 5px 10px 0;
+  }
+  .pause-dialog[data-tab] .personal-settings {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+  }
+  .pause-dialog[data-tab] .pause-tabs {
+    flex: none;
+    padding-bottom: 4px;
+  }
+  .pause-dialog .pause-tabs button {
+    padding: 5px 2px;
+    font-size: 13px;
+    min-height: 36px;
+    overflow-wrap: anywhere;
+  }
+  .pause-dialog[data-tab] .pause-tab-panel {
+    min-height: 0;
+    flex: 1;
+    padding: 9px 5px 16px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .pause-dialog .settings-language {
+    margin-bottom: 6px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .pause-dialog .pause-setting select {
+    padding: 5px 9px;
+    min-height: 38px;
+    font-size: 16px;
+  }
+  .pause-dialog .pause-video-settings {
+    gap: 12px;
+  }
+  .pause-dialog .pause-rules .room-settings {
+    gap: 10px 16px;
+  }
+  .pause-dialog .pause-rules .room-settings-main {
+    gap: 10px;
+  }
+  .pause-dialog .pause-rules .room-setting-toggle {
+    min-height: 38px;
+  }
+  .pause-dialog .pause-rules .field-note {
+    margin-bottom: 6px;
+  }
+}

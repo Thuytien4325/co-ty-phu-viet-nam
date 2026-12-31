@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { PublicState } from "../../shared/engine/index.js";
 import { nightAt, useSettings } from "../settings/store.js";
-import { seasonFor, skyFor } from "../weather.js";
+import { boardSeason, skyFor } from "../weather.js";
 import { LAWN_TOP } from "./board-layout.js";
 import { DYNAMIC, StaticBatch } from "./StaticBatch.js";
 import { TourismCity } from "./TourismCity.js";
@@ -462,6 +462,82 @@ function HoiAnLanterns({
   );
 }
 
+// The StaticBatch above the town combines the blossom clusters and gift trays.
+function SpringGarden() {
+  return (
+    <>
+      {FOUNTAINS.map(({ position: [x, z] }, i) => {
+        const pink = i % 2 === 0;
+        const petals = pink
+          ? ["#ff5994", "#ffabc7", "#ff7194"]
+          : ["#ffab16", "#fff071", "#ffd128"];
+        return (
+          <group
+            key={`${x}-${z}`}
+            position={[x - 0.19, LAWN_TOP, z]}
+            rotation-y={(i * Math.PI) / 2}
+          >
+            <mesh position-y={0.055}>
+              <cylinderGeometry args={[0.094, 0.064, 0.11, 8]} />
+              <meshStandardMaterial color="#c12d22" />
+            </mesh>
+            <mesh position-y={0.105}>
+              <cylinderGeometry args={[0.102, 0.102, 0.022, 8]} />
+              <meshStandardMaterial color={GOLD} />
+            </mesh>
+            <mesh position-y={0.218} rotation-z={-0.15}>
+              <cylinderGeometry args={[0.016, 0.029, 0.24, 6]} />
+              <meshStandardMaterial color="#663327" />
+            </mesh>
+            {[-1, 1].map((side) => (
+              <mesh
+                key={side}
+                position={[side * 0.055, 0.26, 0]}
+                rotation-z={-side * 0.82}
+              >
+                <cylinderGeometry args={[0.009, 0.014, 0.179, 5]} />
+                <meshStandardMaterial color="#753b23" />
+              </mesh>
+            ))}
+            {[
+              [-0.115, 0.32, 0],
+              [0.113, 0.327, 0.018],
+              [0.012, 0.36, -0.065],
+              [-0.036, 0.39, 0.042],
+              [0.068, 0.424, 0.02],
+              [0.01, 0.315, 0.092],
+            ].map(([dx, y, dz], j) => (
+              <mesh key={y} position={[dx, y, dz]} scale={[1, 0.86, 1]}>
+                <dodecahedronGeometry args={[0.09, 0]} />
+                <meshBasicMaterial color={petals[j % 3]} toneMapped={false} />
+              </mesh>
+            ))}
+            <Lantern position={[-0.127, 0.235, 0]} scale={1.2} />
+            <group position={[0.15, 0.044, 0.13]} rotation-y={0.25}>
+              <mesh>
+                <boxGeometry args={[0.144, 0.085, 0.144]} />
+                <meshStandardMaterial color="#338247" />
+              </mesh>
+              {[-0.033, 0.033].map((k) => (
+                <group key={k}>
+                  <mesh position-x={k}>
+                    <boxGeometry args={[0.012, 0.09, 0.148]} />
+                    <meshBasicMaterial color="#ffe28f" />
+                  </mesh>
+                  <mesh position-z={k}>
+                    <boxGeometry args={[0.148, 0.092, 0.012]} />
+                    <meshBasicMaterial color="#ffe28f" />
+                  </mesh>
+                </group>
+              ))}
+            </group>
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 /** Tet season decorations: peach blossoms, apricot blossoms, and banh chung. */
 function TetDecor({ visible }: { visible: boolean }) {
   const [fx, fz] = FERRIS_WHEEL.position;
@@ -605,9 +681,13 @@ export function VietnamTown({
   state: PublicState | null;
 }) {
   const [fx, fz] = FERRIS_WHEEL.position;
-  const { lighting } = useSettings();
-  const night = nightAt(lighting, state?.round);
-  const season = seasonFor(state?.round);
+  const { lighting, tetTheme = true } = useSettings();
+  const night = nightAt(
+    lighting,
+    state?.round,
+    tetTheme && state?.worldEvent?.midnight,
+  );
+  const season = boardSeason(state);
   const sky = skyFor(state);
   const eventKind = state?.worldEvent?.kind;
   const showHoiAn = night || eventKind === "concert" || eventKind === "tet";
@@ -616,7 +696,7 @@ export function VietnamTown({
   const showMidAutumn = season === "autumn";
 
   // Every prop that changes the static scenery below is in this key.
-  const scenery = `${night}|${showHoiAn}|${showTet}|${showFlood}|${showMidAutumn}`;
+  const scenery = `${tetTheme}|${night}|${showHoiAn}|${showTet}|${showFlood}|${showMidAutumn}`;
 
   return (
     <StaticBatch rebuildKey={scenery}>
@@ -629,7 +709,7 @@ export function VietnamTown({
       <FestivalParade animated={animated} />
       <HoiAnLanterns animated={animated} visible={showHoiAn} />
       <NightFireflies animated={animated} visible={showHoiAn} />
-      <TetDecor visible={showTet} />
+      {tetTheme ? <SpringGarden /> : <TetDecor visible={showTet} />}
       <MidAutumnDecor animated={animated} visible={showMidAutumn} />
       <FloodRoad visible={showFlood} />
       <Flag x={fx + 0.34} z={fz + 0.05} />

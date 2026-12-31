@@ -1,3 +1,7 @@
+import { CHANCE_CARD_POLARITY } from "../../shared/engine/card-polarity.js";
+
+export { CHANCE_CARD_POLARITY };
+
 import {
   CHANCE_AMOUNTS,
   ECONOMY,
@@ -16,7 +20,7 @@ import {
   worldTourRule,
 } from "../../shared/engine/index.js";
 import { isVietnamBoard, translate as t } from "../i18n.js";
-import { money } from "./board-display.js";
+import { money, tileName } from "./board-display.js";
 
 import { cardName } from "./card-names.js";
 
@@ -390,8 +394,54 @@ export type CardPresentation = {
 export function describeCard(
   event: CardDraw,
   state: PublicState,
+  effect?: GameEvent,
 ): CardPresentation {
   const card = describeChanceCard(event.card, state.config, event.roll);
+  if (
+    event.card === "Dog Chase" ||
+    event.card === "Cash on Delivery" ||
+    event.card === "Raise Road" ||
+    event.card === "Land Tour" ||
+    event.card === "Film Crew" ||
+    event.card === "Brick Delivery" ||
+    event.card === "Wrong Address" ||
+    event.card === "Bubble Tea Roof"
+  ) {
+    if (
+      effect?.type === "PropertyUpgraded" ||
+      effect?.type === "PropertyDowngraded"
+    ) {
+      const owner =
+        effect.type === "PropertyUpgraded" ? effect.seat : event.seat;
+      const name = state.players.find((p) => p.seat === owner)?.name;
+      const before =
+        effect.level + (effect.type === "PropertyUpgraded" ? -1 : 1);
+      return {
+        ...card,
+        short: [
+          name,
+          tileName(effect.tile, state.config),
+          t("Niveau", "Level", "Cấp") +
+            " " +
+            before +
+            " → " +
+            effect.level +
+            (effect.type === "PropertyDowngraded" ? " · +120K" : ""),
+        ].join(" · "),
+      };
+    }
+    if (effect?.type === "MoneyTransferred" && effect.reason === event.card)
+      return {
+        ...card,
+        tone: "gain",
+        badge: "+50K",
+        short: t(
+          "Aucune ville éligible. Prime de 50K.",
+          "No eligible city. Collect 50K instead.",
+          "Không có ô phù hợp. Nhận 50K thay thế.",
+        ),
+      };
+  }
   if (
     (event.card === "Guardian Angel" ||
       event.card === "Coupon" ||
@@ -1393,6 +1443,99 @@ export function describeChanceCard(
           "Bán ve chai: nhận 20k cho mỗi nhà bạn đang có.",
         ),
       };
+    case "Dog Chase":
+    case "Cash on Delivery":
+    case "Raise Road":
+    case "Land Tour":
+    case "Film Crew": {
+      const short =
+        card === "Dog Chase"
+          ? t(
+              "Choisissez un terrain adverse. Son propriétaire libre recule de 3 cases sans effet d’arrivée.",
+              "Choose a rival’s lot. Its owner moves back 3 spaces without activating the landing. Jailed players are safe.",
+              "Chọn đất đối thủ để chó đuổi chủ đất lùi 3 bước, không kích hoạt ô đến. Người trong tù được an toàn.",
+            )
+          : card === "Cash on Delivery"
+            ? t(
+                "Choisissez un terrain adverse. Son propriétaire vous paie 60K.",
+                "Choose a rival’s lot. Its owner pays you 60K.",
+                "Chọn đất đối thủ để gửi đơn COD. Chủ đất phải trả bạn 60K.",
+              )
+            : card === "Raise Road"
+              ? t(
+                  "Choisissez un terrain à vous. Le premier adversaire qui l’atteint aux dés s’arrête juste avant. La barrière disparaît.",
+                  "Pick your property. The first opponent to reach it by dice stops one space before it. The barrier disappears.",
+                  "Chọn đất của bạn. Đối thủ đầu tiên gieo đến hoặc đi qua sẽ dừng ngay trước ô đó, rồi đường hạ xuống.",
+                )
+              : card === "Land Tour"
+                ? t(
+                    "Choisissez un terrain libre pour vous y rendre et décider de l’acheter.",
+                    "Travel to a vacant lot of your choice and decide whether to buy it.",
+                    "Chọn một ô đất trống để đến đó và quyết định có mua hay không.",
+                  )
+                : t(
+                    "Choisissez un bâtiment. La banque verse 50K plus 30K par niveau.",
+                    "Choose a building. The bank pays 50K plus 30K per level.",
+                    "Chọn nhà của bạn để nhận 50K cộng 30K mỗi cấp nhà từ ngân hàng.",
+                  );
+      return {
+        ...base,
+        tone: card === "Land Tour" ? "travel" : "gain",
+        badge: t("Au choix", "Your choice", "Tự chọn ô"),
+        short,
+        text:
+          short +
+          (card === "Dog Chase" || card === "Cash on Delivery"
+            ? t(
+                " Un bouclier bloque cette farce.",
+                " A shield blocks this prank.",
+                " Khiên sẽ đỡ trò này và vỡ.",
+              )
+            : "") +
+          " " +
+          t(
+            "Sans cible, recevez 50K.",
+            "No valid target? Collect 50K.",
+            "Không có ô phù hợp thì nhận 50K.",
+          ),
+      };
+    }
+    case "Brick Delivery":
+    case "Wrong Address":
+    case "Bubble Tea Roof": {
+      const sale = card === "Bubble Tea Roof";
+      const short = sale
+        ? t(
+            "Vendez un étage de votre plus grande maison.",
+            "Sell one level of your tallest eligible building.",
+            "Nhà cao nhất của bạn giảm 1 cấp, nhận 120K.",
+          )
+        : card === "Wrong Address"
+          ? t(
+              "Le joueur suivant gagne un niveau gratuit.",
+              "The next player gets a free upgrade on their lowest eligible city.",
+              "Thợ xây nhầm! Ô thấp cấp nhất của người kế tiếp được nâng 1 cấp.",
+            )
+          : t(
+              "Votre ville la moins développée monte d’un niveau.",
+              "Your lowest eligible city gains one level for free.",
+              "Ô thấp cấp nhất của bạn được nâng miễn phí 1 cấp.",
+            );
+      return {
+        ...base,
+        tone: sale ? "cost" : "gain",
+        short,
+        badge: sale ? "-1 · +120K" : "+1",
+        text:
+          short +
+          " " +
+          t(
+            "Sans ville éligible, recevez 50K.",
+            "If no city qualifies, collect 50K instead.",
+            "Nếu không có ô phù hợp, người rút nhận 50K thay thế.",
+          ),
+      };
+    }
     case "Fortune Teller":
       return {
         ...base,
@@ -1411,73 +1554,6 @@ export function describeChanceCard(
       };
   }
 }
-
-type ChanceCardPolarity = "beneficial" | "chaotic" | "adverse";
-
-export const CHANCE_CARD_POLARITY: Record<ChanceCard, ChanceCardPolarity> = {
-  // Legacy cards (16)
-  "Grand Tour": "beneficial",
-  Stranded: "adverse",
-  "Jet Set": "beneficial",
-  "Stadium Call": "beneficial",
-  Windfall: "beneficial",
-  "Parking Fine": "adverse",
-  Birthday: "beneficial",
-  Audit: "adverse",
-  "Guardian Angel": "beneficial",
-  Coupon: "beneficial",
-  Earthquake: "beneficial",
-  "Land Swap": "beneficial",
-  Detour: "adverse",
-  Contractor: "beneficial",
-  "Rescue Boat": "beneficial",
-  Charity: "adverse",
-  // Escape card (1)
-  Escape: "beneficial",
-  // Reworked cards (8)
-  Tailwind: "beneficial",
-  "Power Cut": "beneficial",
-  "Forced Sale": "beneficial",
-  Shield: "beneficial",
-  Patron: "beneficial",
-  "Fan Trip": "adverse",
-  Gift: "adverse",
-  "Roll Again": "beneficial",
-  // Market cards (12)
-  "City Auction": "beneficial",
-  "Beach Auction": "beneficial",
-  "Lucky Envelope": "beneficial",
-  "Night Market": "beneficial",
-  "Bank Dividend": "beneficial",
-  "Tourist Season": "beneficial",
-  "Express Train": "beneficial",
-  "Beach Break": "beneficial",
-  "Heritage Fund": "beneficial",
-  "Street Repairs": "adverse",
-  Monsoon: "adverse",
-  "Lantern Festival": "beneficial",
-  // Troll chance cards (20)
-  "Milk Tea Mistake": "adverse",
-  "Unread Terms": "adverse",
-  "Wrong Restroom": "adverse",
-  "Drunk Home": "adverse",
-  "Wrong Boss Text": "adverse",
-  "Dawn Karaoke": "beneficial",
-  "Neighbor's Kid": "chaotic",
-  "Water Balloon": "beneficial",
-  "Cursed Photo": "beneficial",
-  "Market Debt Call": "beneficial",
-  "Hood Lottery": "chaotic",
-  "Blackout Hood": "chaotic",
-  "Mass Move": "chaotic",
-  "Village Wedding": "chaotic",
-  "Fake Robin Hood": "chaotic",
-  "Found Wallet": "beneficial",
-  "Crush Replied": "beneficial",
-  "Wedding Crasher": "beneficial",
-  "Scrap Sale": "beneficial",
-  "Fortune Teller": "beneficial",
-};
 
 export type ChanceDeckSummary = {
   readonly unique: number;

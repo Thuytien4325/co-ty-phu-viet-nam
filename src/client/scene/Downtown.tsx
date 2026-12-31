@@ -11,7 +11,7 @@ import {
 } from "../../shared/engine/index.js";
 import { nightAt, useSettings } from "../settings/store.js";
 import { buildingColor, tileColor } from "../ui/board-display.js";
-import { foliage, seasonFor } from "../weather.js";
+import { boardSeason, foliage } from "../weather.js";
 import { LAWN_TOP, visibleFaces } from "./board-layout.js";
 import { mix } from "./board-textures.js";
 import { useHouseModels } from "./HouseModels.js";
@@ -246,7 +246,7 @@ function TownBuildings({
   const maxLevel =
     boardConfig && economyRule(boardConfig) === "prototype" ? 5 : 4;
   const plots = townPlots(rule);
-  const palette = foliage[seasonFor(state?.round)];
+  const palette = foliage[boardSeason(state)];
   const trees = useMemo(() => townTrees(), []);
   const board = getBoard(rule);
   const meshes = useRef<Record<string, THREE.InstancedMesh | null>>({});
@@ -257,8 +257,12 @@ function TownBuildings({
   const jib = useRef<THREE.Group>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
-  const { lighting, boardMap } = useSettings();
-  const night = nightAt(lighting, state?.round);
+  const { lighting, boardMap, tetTheme = true } = useSettings();
+  const night = nightAt(
+    lighting,
+    state?.round,
+    tetTheme && state?.worldEvent?.midnight,
+  );
   const vietnam = boardMap === "vietnam";
   const styles = useHouseModels();
   const landmarks = useRef<(THREE.Mesh | null)[]>([]);

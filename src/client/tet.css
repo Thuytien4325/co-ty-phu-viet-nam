@@ -1,0 +1,326 @@
+/* The scenery stays behind both the 3D canvas and the accessible board. */
+.lobby-shell:is([data-tet-theme="festive"], [data-tet-theme="still"]) {
+  isolation: isolate;
+  background:
+    url("/art/tet/hills.svg") center bottom / 100% 52% no-repeat,
+    radial-gradient(
+      circle at 76% 31%,
+      #fff8cc 0 8%,
+      #ffdb9066 8.1% 10%,
+      transparent 10.1%
+    ),
+    linear-gradient(165deg, #ffb397, #ffe7b7 44%, #ffba77 83%);
+  --ink: #60242b;
+  --paper: #fff9e9;
+}
+:is([data-tet-theme="festive"], [data-tet-theme="still"]) {
+  .tet-trim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .tet-trim::before,
+  .tet-trim::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: min(23vw, 32vh, 340px);
+    aspect-ratio: 1;
+    background: url("/art/tet/lanterns.svg") left top / contain no-repeat;
+    transform-origin: 0 0;
+  }
+  .tet-trim::after {
+    right: 0;
+    scale: -1 1;
+    transform-origin: 50% 0;
+  }
+}
+.lobby-shell > .tet-trim {
+  inset: 58px 0 0 34%;
+  z-index: -1;
+}
+.lobby-shell > .tet-trim::before,
+.lobby-shell > .tet-trim::after {
+  width: min(17vw, 26vh, 275px);
+}
+.lobby-shell > .tet-trim::before {
+  left: 0;
+}
+:is([data-tet-theme="festive"], [data-tet-theme="still"]) {
+  .weather .tet-trim::before,
+  .weather .tet-trim::after {
+    top: clamp(72px, 12vh, 125px);
+    width: min(17vw, 28vh, 250px);
+  }
+  .weather[data-night="false"][data-sky="clear"]:not([data-season="winter"]) {
+    --sky-top: #ffb59b;
+    --sky-mid: #ffe6b6;
+    --sky-low: #ff947a;
+    --cloud: #fff5d7;
+    --shade: #f4ab7d;
+  }
+  .weather[data-night="true"][data-sky="clear"] {
+    --sky-top: #221a44;
+    --sky-mid: #653052;
+    --sky-low: #c05c47;
+  }
+  .weather .tet-trim {
+    background: url("/art/tet/hills.svg") center bottom / 100% 33% no-repeat;
+  }
+  .weather:is([data-night="true"], [data-sky="rain"], [data-sky="storm"])
+    .tet-trim {
+    background-image: none;
+  }
+  .brand-button {
+    display: inline-flex;
+    gap: 14px;
+    align-items: center;
+  }
+  .tet-seal {
+    display: inline-grid;
+    place-items: center;
+    color: #fff3a9;
+    background: #bb1e27;
+    font:
+      bold italic 21px / 1 Georgia,
+      serif;
+    border-radius: 9px;
+    padding: 6px 9px;
+    outline: 1px solid #ffcc61;
+    outline-offset: -4px;
+    transform: rotate(-8deg);
+    box-shadow: 0 3px #8a1620;
+  }
+  .welcome-copy,
+  .welcome-quick-settings,
+  .room-lobby-main {
+    border-color: #fff7d9;
+    background: #fff9e9;
+    box-shadow:
+      inset 0 0 0 2px #f3be74,
+      0 5px 0 #ab4230,
+      0 14px 28px #792d2329;
+  }
+  .welcome-copy:not(.invitation-entry *) {
+    background:
+      url("/art/tet/gift.svg") right 12px top 10px / 85px auto no-repeat,
+      #fff9e9;
+  }
+  .welcome-copy h1,
+  .room-lobby h1,
+  .welcome-setup-title,
+  .welcome-copy .travel-stamp,
+  .topbar .text-button {
+    color: #85202b;
+  }
+  .welcome-copy .welcome-play,
+  .room-lobby-main .welcome-play,
+  .map-choice button[aria-pressed="true"] {
+    color: #fffbea;
+    background: linear-gradient(#df3429, #bc1725);
+    border-color: #a51a23;
+    box-shadow: 0 4px #8d1524;
+  }
+  .welcome-copy .welcome-play:hover:not(:disabled) {
+    background: #ad1422;
+    box-shadow: 0 5px #771824;
+  }
+  .lobby-footer,
+  .lobby-footer :is(a, button, span) {
+    color: #fff0c0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-tet-theme="festive"][data-reduced-motion="false"] .tet-trim::before,
+  [data-tet-theme="festive"][data-reduced-motion="false"] .tet-trim::after {
+    animation: tet-sway 5s ease-in-out infinite alternate;
+  }
+}
+@keyframes tet-sway {
+  from {
+    rotate: -1deg;
+  }
+  to {
+    rotate: 1.6deg;
+  }
+}
+@media (max-width: 1050px) {
+  .lobby-shell > .tet-trim {
+    inset: 60px 0 0 49%;
+  }
+  .lobby-shell .tet-seal {
+    font-size: 16px;
+    padding: 5px 7px;
+  }
+  .game-shell .weather .tet-trim::before,
+  .game-shell .weather .tet-trim::after {
+    top: 42px;
+    width: min(13vw, 24vh);
+  }
+}
+@media (max-width: 760px), (max-height: 500px) {
+  .lobby-shell .brand-button .tet-seal {
+    display: none;
+  }
+  .lobby-shell .welcome-grid .welcome-copy:not(.invitation-entry *) {
+    background-size: 54px auto;
+    background-position: right 6px top 5px;
+  }
+}
+.tet-awards {
+  width: 100%;
+  color: #79172b;
+  background: #fff5d8;
+  border: 1px solid #e6aa47;
+  border-radius: 12px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+.tet-awards summary {
+  cursor: pointer;
+  font-weight: 800;
+  padding: 10px 14px;
+  background: linear-gradient(110deg, #ae1423, #d33722);
+  color: #fff2af;
+  border-radius: 11px;
+}
+.tet-awards > div {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  text-align: left;
+  padding: 7px 10px;
+  border-top: 1px solid #eed4a3;
+}
+.tet-awards span {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.event-chip[data-midnight="true"] > div {
+  max-height: min(64dvh, 410px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.event-chip[data-midnight="true"] ul {
+  max-height: none;
+}
+.tet-wishes {
+  padding: 7px 0;
+  text-align: center;
+}
+.event-chip .tet-wishes > div {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 7px 0;
+}
+.tet-wishes button {
+  cursor: pointer;
+  position: relative;
+  min-width: 51px;
+  height: 64px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #ff4730, #ae1026);
+  border: 2px solid #ffbf4a;
+  box-shadow: 0 3px #8b1d21;
+  color: #fff4ac;
+  font:
+    800 15px Georgia,
+    serif;
+}
+.tet-wishes button:before {
+  content: "✦";
+  display: block;
+  margin-bottom: 4px;
+  color: #ffda52;
+}
+.tet-wishes button:hover {
+  transform: translateY(-3px);
+}
+.tet-clock {
+  display: grid;
+  place-items: center;
+  min-width: 1em;
+}
+.tet-clock i {
+  grid-area: 1 / 1;
+  font-style: normal;
+  opacity: 0;
+}
+.tet-clock i:last-child {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-shell[data-reduced-motion="false"] > .event-chip .tet-clock i {
+    animation: tet-count 1s step-end both;
+  }
+  .game-shell[data-reduced-motion="false"]
+    > .event-chip
+    .tet-clock
+    i:nth-child(2) {
+    animation-delay: 1s;
+  }
+  .game-shell[data-reduced-motion="false"]
+    > .event-chip
+    .tet-clock
+    i:nth-child(3) {
+    animation-delay: 2s;
+  }
+  .game-shell[data-reduced-motion="false"]
+    > .event-chip
+    .tet-clock
+    i:last-child {
+    animation: tet-star 3s step-end both;
+  }
+}
+@keyframes tet-count {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  0.1% {
+    opacity: 1;
+  }
+}
+@keyframes tet-star {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.party-show[data-show="tet"] em {
+  animation-iteration-count: 1;
+  translate: -50% -50%;
+}
+.event-chip .tet-wishes:has(button) + ul {
+  display: none;
+}
+.tet-wishes button {
+  outline: 1px solid #ffcb67;
+  outline-offset: -5px;
+}
+.tet-wishes button:focus-visible {
+  outline: 3px solid #1e5065;
+  outline-offset: 2px;
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell > .event-chip[data-midnight="true"] > div {
+    width: min(226px, 65vw);
+    max-height: 58dvh;
+    bottom: calc(100% + 34px);
+    padding: 8px;
+  }
+  .game-shell > .event-chip[data-midnight="true"] .world-notice-meta {
+    display: none;
+  }
+  .game-shell .match-end-panel .tet-awards {
+    grid-column: 2;
+    font-size: 12px;
+  }
+  .game-shell .match-end-panel .tet-awards summary {
+    padding: 8px 12px;
+  }
+}

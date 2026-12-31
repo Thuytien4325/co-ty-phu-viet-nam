@@ -77,12 +77,6 @@ const TOGGLES = [
     "Gifts can cause bankruptcy",
     "Tặng quà có thể gây phá sản",
   ],
-  [
-    "auctions",
-    "Vente aux enchères des terrains refusés",
-    "Auction land that is declined",
-    "Đấu giá đất bị bỏ qua",
-  ],
 ] as const;
 
 function NumberSetting({
@@ -318,6 +312,66 @@ function BotDifficultySetting({
 }
 
 /** Quick economy and bot choices before opening a room. */
+export function WeatherSetting({
+  config,
+  onChange,
+  disabled,
+}: RoomSettingsProps) {
+  const { t } = useLocale();
+  const options = [
+    ["clear", t("Soleil", "Sunny", "Trời nắng")],
+    ["cloudy", t("Nuageux", "Cloudy", "Nhiều mây")],
+    ["rain", t("Pluie", "Rain", "Mưa")],
+    ["storm", t("Orage", "Storm", "Mưa bão")],
+    ["snow", t("Neige", "Snow", "Tuyết rơi")],
+  ] as const;
+  const all = options.map(([key]) => key);
+  const enabled = config.weather ?? all;
+  return (
+    <fieldset className="room-weather-choice" disabled={disabled}>
+      <legend>{t("Météo", "Weather", "Thời tiết")}</legend>
+      <div>
+        {options.map(([key, text]) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              value={key}
+              checked={enabled.includes(key)}
+              onChange={(e) => {
+                const checked = e.currentTarget.checked;
+                if (!disabled)
+                  onChange({
+                    ...config,
+                    weather: all.filter((k) =>
+                      k === key ? checked : enabled.includes(k),
+                    ),
+                  });
+              }}
+            />
+            {text}
+          </label>
+        ))}
+      </div>
+      <small>
+        {enabled.length === 0
+          ? t("Météo désactivée", "Weather off", "Đã tắt thời tiết")
+          : enabled.length === 1
+            ? t(
+                "Fixe pour la partie",
+                "Fixed for the match",
+                "Giữ nguyên suốt trận",
+              )
+            : enabled.length === all.length
+              ? t("Cycle saisonnier", "Seasonal cycle", "Tự đổi theo mùa")
+              : t(
+                  "Alternance tous les 2 tours",
+                  "Changes every 2 rounds",
+                  "Đổi giữa các loại đã bật sau mỗi 2 vòng",
+                )}
+      </small>
+    </fieldset>
+  );
+}
 export function QuickSettings({
   config,
   onChange,
@@ -619,6 +673,11 @@ export function RoomSettings({
         <legend>
           {t("Règles personnalisées", "Custom rules", "Luật tùy chỉnh")}
         </legend>
+        <WeatherSetting
+          config={config}
+          disabled={disabled}
+          onChange={onChange}
+        />
         <div className="room-settings-toggles">
           {(["partyCooldown", "partyFrequency"] as const).map((k) => (
             <label className="room-setting-toggle-row" key={k}>

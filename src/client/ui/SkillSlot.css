@@ -106,7 +106,7 @@
 .skill-slot-tip p {
   margin: 4px 0;
 }
-.skill-slot-card:is(:hover, :focus-visible, :focus) + .skill-slot-tip {
+.skill-slot-card[data-tip-open="true"] + .skill-slot-tip {
   visibility: visible;
   opacity: 1;
 }

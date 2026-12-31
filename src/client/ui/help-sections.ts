@@ -260,6 +260,11 @@ export function buildHelpSections(
           `If a payment exceeds your cash, sell properties (refunds ${eco.sellBackPercent}% of invested value).`,
           `Nếu thiếu tiền thanh toán, bạn cần bán tài sản (hoàn lại ${eco.sellBackPercent}% vốn đầu tư).`,
         ),
+        t(
+          "Avant de lancer, ouvrez la Banque pour déclarer faillite. Vous pouvez aussi le faire en cas de dette. Cette décision est définitive.",
+          "Before rolling, open the Bank to declare bankruptcy. You can also do this while in debt. This decision is final.",
+          "Trước khi gieo, mở Ngân hàng để tuyên bố phá sản. Khi đang nợ, bạn cũng có thể chọn phá sản thay vì bán đất. Sau khi xác nhận, bạn mất toàn bộ tài sản và dừng chơi ván này.",
+        ),
         config.sellBeyondDebt !== false
           ? t(
               "Une fois la dette couverte, vous pouvez continuer à vendre des propriétés si vous le souhaitez.",
@@ -325,6 +330,15 @@ export function buildHelpSections(
                 `${worldEventCount} world events (Lunar New Year, Tax day, Central coast storm, Golden hour x3, Rolling blackout, Inflation, Land rush x2.5, Free beaches...).`,
                 `${worldEventCount} sự kiện thế giới (Tết Nguyên Đán, Ngày thu thuế, Bão miền Trung, Giờ vàng x3, Cắt điện luân phiên, Lạm phát, Sốt đất x2,5, Biển đảo miễn phí...).`,
               ),
+              ...(vietnamEventsEnabled && config.tetGala
+                ? [
+                    t(
+                      "Toutes les 10 manches, chaque joueur en lice reçoit 50 à 150 k. Les moins riches gardent le meilleur de deux tirages.",
+                      "Every 10 rounds, active players get 50 to 150k. The lowest net worth gets the better of two draws.",
+                      "Giao thừa mỗi 10 vòng. Ai còn chơi đều tự nhận 50 đến 150 nghìn. Người ít tài sản nhất được rút hai lần và giữ mức cao hơn.",
+                    ),
+                  ]
+                : []),
               ...(vietnamEventsEnabled
                 ? [
                     t(
@@ -443,11 +457,17 @@ export function buildHelpSections(
         "Đấu giá và cài đặt phòng",
       ),
       items: [
-        t(
-          `Enchères de terrain refusé${config.auctions === false ? " (désactivées)" : " (si activées)"} : départ à ${auctionOpeningDeclined} %, pas de +10 %, plafond ${auctionCap} %, limite ${auctionLimit} s, ${quickAuction ? "sans le joueur qui a refusé" : "le joueur qui a refusé peut participer"}. Les cartes Enchère vont de ${auctionOpeningCard} % à ${auctionCap} %.`,
-          `Declined-land auctions${config.auctions === false ? " (off)" : " (if enabled)"}: start at ${auctionOpeningDeclined}%, +10% steps, ${auctionCap}% cap, ${auctionLimit} s limit, ${quickAuction ? "excluding the declining player" : "the declining player may still bid"}. Auction cards run ${auctionOpeningCard}%-${auctionCap}%.`,
-          `Đấu giá đất bị bỏ qua${config.auctions === false ? " (đang tắt)" : " (nếu phòng bật)"}: khởi điểm ${auctionOpeningDeclined}%, bước giá +10%, trần ${auctionCap}%, tối đa ${auctionLimit} giây/lượt, ${quickAuction ? "người từ chối không tham gia" : "người từ chối vẫn được tham gia"}. Thẻ Đấu giá chạy từ ${auctionOpeningCard}% đến ${auctionCap}%.`,
-        ),
+        config.auctions === false
+          ? t(
+              `Si vous passez ou si le délai expire, le terrain reste libre. Les cartes Enchère ouvrent les enchères à ${auctionOpeningCard} %, par pas de 10 %, jusqu'à ${auctionCap} %, avec ${auctionLimit} s par tour.`,
+              `If you pass or time runs out, the lot stays unowned. Auction cards start at ${auctionOpeningCard}%, with 10% increments, a ${auctionCap}% cap and ${auctionLimit} s per bid.`,
+              `Nếu bạn bỏ qua hoặc hết giờ mua, đất vẫn chưa có chủ. Thẻ Đấu giá mở bán từ ${auctionOpeningCard}%, mỗi lần tăng 10%, tối đa ${auctionCap}%, mỗi lượt ${auctionLimit} giây.`,
+            )
+          : t(
+              `Enchères de terrain refusé : départ à ${auctionOpeningDeclined} %, pas de +10 %, plafond ${auctionCap} %, limite ${auctionLimit} s, ${quickAuction ? "sans le joueur qui a refusé" : "le joueur qui a refusé peut participer"}. Les cartes Enchère vont de ${auctionOpeningCard} % à ${auctionCap} %.`,
+              `Declined-land auctions: start at ${auctionOpeningDeclined}%, +10% steps, ${auctionCap}% cap, ${auctionLimit} s limit, ${quickAuction ? "excluding the declining player" : "the declining player may still bid"}. Auction cards run ${auctionOpeningCard}%-${auctionCap}%.`,
+              `Đấu giá đất bị bỏ qua: khởi điểm ${auctionOpeningDeclined}%, bước giá +10%, trần ${auctionCap}%, tối đa ${auctionLimit} giây/lượt, ${quickAuction ? "người từ chối không tham gia" : "người từ chối vẫn được tham gia"}. Thẻ Đấu giá chạy từ ${auctionOpeningCard}% đến ${auctionCap}%.`,
+            ),
         t(
           "Le chef de salle règle aussi : capital de départ, salaire au Départ, festivals initiaux, durée (15-120 min ou illimitée), temps de décision (10-60 s), difficulté et construction des bots, faillite sur cadeau.",
           "The leader also sets: starting cash, salary per lap, initial festivals, duration (15-120 min or unlimited), decision timer (10-60 s), bot difficulty and building, and whether gifts can bankrupt.",

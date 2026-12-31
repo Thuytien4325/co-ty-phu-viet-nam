@@ -700,6 +700,8 @@ export type LotPrint = {
   /** Purchase price, or the current rent once someone owns the lot. */
   readonly amount: number | null;
   readonly owner: Seat | null;
+  readonly ownerNumber?: number;
+  readonly mine?: boolean;
   readonly locale: Locale;
   /** Eligible sale lots print their strip white, in the owner's ink. */
   readonly forSale?: boolean;
@@ -771,6 +773,20 @@ export function lotTexture(index: number, print: LotPrint) {
     const stripStyle = lotStripStyle({ owner, forSale, isResort: beach });
     if (beach) paintBeach(context, index, width, height, band);
     else paintGround(context, index, width, ground, band, boardRule);
+    if (print.mine && owner != null && !forSale) {
+      // Bake a soft pool of light into the building band, clear of labels.
+      context.save();
+      context.translate(width / 2, band / 2);
+      context.scale(width / 2, band / 2);
+      const glow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+      glow.addColorStop(0, "#fffde8");
+      glow.addColorStop(0.45, "#fffbe7df");
+      glow.addColorStop(0.74, PLAYER_COLORS[owner] + "99");
+      glow.addColorStop(1, "transparent");
+      context.fillStyle = glow;
+      context.fillRect(-1, -1, 2, 2);
+      context.restore();
+    }
     context.fillStyle = INK;
     fitText(
       context,
@@ -835,7 +851,7 @@ export function lotTexture(index: number, print: LotPrint) {
       context.fillStyle = stripStyle.badgeText;
       fitText(
         context,
-        String(owner + 1),
+        String(print.ownerNumber || owner + 1),
         width * 0.145,
         stripCenterY + 2,
         width * 0.145,
@@ -1507,6 +1523,7 @@ export function weatherEdges(
   season: Season,
   sky: Sky,
   seed: number,
+  owner: Seat | null = null,
 ) {
   const canvas = texture.image as HTMLCanvasElement;
   const ctx = canvas.getContext("2d");
@@ -1564,6 +1581,18 @@ export function weatherEdges(
     ctx.translate(len, 0);
     ctx.rotate(Math.PI / 2);
   }
+  // Print the owner border last, above the snowy lot edges.
+  if (snow && owner != null) {
+    const line = Math.round(width * 0.036);
+    ctx.strokeStyle = PLAYER_COLORS[owner];
+    ctx.lineWidth = line;
+    ctx.strokeRect(
+      line / 2 + 2,
+      line / 2 + 2,
+      width - line - 4,
+      height - line - 4,
+    );
+  }
   ctx.restore();
   texture.needsUpdate = true;
   return texture;
@@ -1573,11 +1602,51 @@ export function roadTexture(
   season: Season = "spring",
   sky: Sky = "clear",
   palette?: Palette,
+  flood = false,
 ) {
   const size = 1024;
   const unit = size / (INNER_HALF * 2);
   const road = ROAD_WIDTH * unit;
   return canvasTexture(size, size, (context) => {
+    if (flood) {
+      // Paint only once per event. The water replaces the road under the pawns.
+      context.fillStyle = "#259cc4";
+      context.fillRect(0, 0, size, size);
+      for (let side = 0; side < 4; side++) {
+        const channel = context.createLinearGradient(0, 0, 0, road);
+        channel.addColorStop(0, "#97f6ef");
+        channel.addColorStop(0.08, "#41d3dc");
+        channel.addColorStop(0.46, "#208cc3");
+        channel.addColorStop(0.86, "#38bdd7");
+        channel.addColorStop(1, "#bffdf0");
+        context.fillStyle = channel;
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.lineTo(size, 0);
+        context.lineTo(size - road, road);
+        context.lineTo(road, road);
+        context.closePath();
+        context.fill();
+        context.strokeStyle = "#ceffff";
+        context.lineWidth = 3;
+        context.lineCap = "round";
+        for (let i = 0; i < 52; i++) {
+          const x =
+            road * 0.4 + (size - road) * ((i * 0.618034 + side * 0.21) % 1);
+          const y = road * (0.1 + 0.78 * ((i * 0.371 + side * 0.13) % 1));
+          context.globalAlpha = 0.32 + 0.56 * ((i * 0.73) % 1);
+          context.beginPath();
+          context.moveTo(x, y);
+          context.quadraticCurveTo(x + 7, y + 6, x + 14, y);
+          context.quadraticCurveTo(x + 21, y + 6, x + 28, y);
+          context.stroke();
+        }
+        context.globalAlpha = 1;
+        context.translate(size, 0);
+        context.rotate(Math.PI / 2);
+      }
+      return;
+    }
     const snowy = season === "winter";
     const wet = !snowy && (sky === "rain" || sky === "storm");
     context.fillStyle = snowy

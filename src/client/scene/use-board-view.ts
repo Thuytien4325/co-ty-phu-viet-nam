@@ -152,6 +152,8 @@ export function useBoardView({
     let last = CENTERED_BOARD;
     let dragged = false;
     let panGesture = false;
+    // A pinch owns the whole touch sequence, including the last finger up.
+    let multiTouch = false;
     let hovered = false;
     let controlHeld = false;
     let pinch: { distance: number; zoom: number } | null = null;
@@ -187,17 +189,22 @@ export function useBoardView({
       }
     };
     const down = (event: PointerEvent) => {
-      if (pointers.size === 0) dragged = false;
+      if (pointers.size === 0) {
+        dragged = false;
+        multiTouch = false;
+      }
       if (
-        !active() ||
+        !active(event.pointerType === "touch") ||
         event.button !== 0 ||
         event.ctrlKey ||
         event.metaKey ||
-        !onBoard(event)
+        (!(event.pointerType === "touch" && pointers.size > 0) &&
+          !onBoard(event))
       )
         return;
       // A plain tile click preserves the tool focus restored after inspection.
-      if (resetTween.current) changeZoom(latest.current.zoom);
+      if (!latest.current.locked && resetTween.current)
+        changeZoom(latest.current.zoom);
       event.preventDefault();
       const point = { x: event.clientX, y: event.clientY };
       pointers.set(event.pointerId, point);
@@ -207,13 +214,17 @@ export function useBoardView({
         dragged = false;
         panGesture = event.shiftKey;
         element.dataset.boardDragging = "false";
-      } else if (pointers.size === 2) {
+      } else {
+        multiTouch = true;
         dragged = true;
         element.dataset.boardDragging = "true";
-        pinch = {
-          distance: Math.max(1, distance()),
-          zoom: latest.current.zoom,
-        };
+        pinch =
+          pointers.size === 2
+            ? {
+                distance: Math.max(1, distance()),
+                zoom: latest.current.zoom,
+              }
+            : null;
         for (const pointerId of pointers.keys()) capture(pointerId);
       }
     };
@@ -222,7 +233,7 @@ export function useBoardView({
         hovered = onBoard(event);
         return;
       }
-      if (!active()) {
+      if (!active(event.pointerType === "touch")) {
         pointers.clear();
         pinch = null;
         element.dataset.boardDragging = "false";
@@ -230,8 +241,9 @@ export function useBoardView({
       }
       const point = { x: event.clientX, y: event.clientY };
       pointers.set(event.pointerId, point);
-      if (pointers.size >= 2 && pinch) {
-        changeZoom((pinch.zoom * distance()) / pinch.distance);
+      if (multiTouch) {
+        if (!latest.current.locked && pointers.size === 2 && pinch)
+          changeZoom((pinch.zoom * distance()) / pinch.distance);
         event.preventDefault();
         return;
       }
@@ -239,12 +251,12 @@ export function useBoardView({
         !dragged &&
         Math.hypot(point.x - start.x, point.y - start.y) >= BOARD_DRAG_THRESHOLD
       ) {
-        element.focus({ preventScroll: true });
+        if (!latest.current.locked) element.focus({ preventScroll: true });
         dragged = true;
         element.dataset.boardDragging = "true";
         capture(event.pointerId);
       }
-      if (dragged) {
+      if (dragged && !latest.current.locked) {
         const dx = point.x - last.x;
         const dy = point.y - last.y;
         if (panGesture) {
@@ -272,13 +284,11 @@ export function useBoardView({
       // Transferring implicit canvas capture must not end an active touch.
       if (event.type === "lostpointercapture" && event.target !== element)
         return;
-      pointers.delete(event.pointerId);
+      if (!pointers.delete(event.pointerId)) return;
       if (element.hasPointerCapture(event.pointerId))
         element.releasePointerCapture(event.pointerId);
-      if (pointers.size < 2) pinch = null;
+      pinch = null;
       if (pointers.size === 0) element.dataset.boardDragging = "false";
-      const remaining = pointers.values().next().value;
-      if (remaining) start = last = remaining;
     };
     const click = (event: MouseEvent) => {
       if (!dragged || event.detail === 0) return;
@@ -332,6 +342,9 @@ export function useBoardView({
     };
     const blur = () => {
       controlHeld = false;
+      pointers.clear();
+      pinch = null;
+      element.dataset.boardDragging = "false";
     };
     const leave = () => {
       hovered = false;

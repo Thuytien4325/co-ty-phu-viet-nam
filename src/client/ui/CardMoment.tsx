@@ -137,7 +137,7 @@ export default function CardMoment({
   const seat = event.type === "CardDrawn" ? event.seat : (event.from ?? 0);
   const card =
     event.type === "CardDrawn"
-      ? describeCard(event, context.next)
+      ? describeCard(event, context.next, context.upcoming[0])
       : {
           title: t("Paiement des impôts", "Tax payment", "Nộp thuế"),
           short: t(

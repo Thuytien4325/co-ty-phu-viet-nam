@@ -394,3 +394,31 @@ test("invalid invitation parameters fail upfront in both languages without joini
   await expect(page.getByRole("heading", { name: "New game" })).toBeVisible();
   expect(new URL(page.url()).search).toBe("");
 });
+
+test("retrying 3D preserves the invitation and nickname after WebGL recovers", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, kind: string, options?: unknown) {
+        if (kind.includes("webgl") && !document.body.dataset.graphicsReady)
+          return null;
+        return Reflect.apply(original, this, [kind, options]);
+      },
+    });
+  });
+  await page.goto(`/?room=${invitedRoom}`);
+  const retry = page.locator(".board-recovery button");
+  await expect(retry).toBeVisible({ timeout: 30000 });
+  await page.locator("#player-name").fill("Tete");
+  await page.evaluate(() => {
+    document.body.dataset.graphicsReady = "true";
+  });
+  await retry.click();
+  await expect(
+    page.locator(".welcome-board-preview .canvas-layer"),
+  ).toHaveAttribute("data-scene-ready", "true", { timeout: 60000 });
+  await expect(page.locator("#player-name")).toHaveValue("Tete");
+  await expect(page).toHaveURL(new RegExp(`room=${invitedRoom}$`));
+});

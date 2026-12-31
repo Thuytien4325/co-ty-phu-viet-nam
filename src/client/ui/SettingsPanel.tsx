@@ -23,7 +23,10 @@ import RoomDebug, { translatedRegion } from "./RoomDebug.js";
 import RoomSettingsFields, { type RoomSettingsProps } from "./RoomSettings.js";
 import StreamerToggle from "./StreamerToggle.js";
 
+const PHONE_LAYOUT = "(max-width: 1050px) and (orientation: landscape)";
+
 export type SettingsTab =
+  | "general"
   | "rules"
   | "video"
   | "accessibility"
@@ -77,6 +80,7 @@ export default function SettingsPanel({
 }: SettingsPanelProps) {
   const { locale, setLocale, t } = useLocale();
   const {
+    tetTheme = true,
     lighting,
     sound,
     music,
@@ -88,7 +92,17 @@ export default function SettingsPanel({
     reducedMotion,
   } = useSettings();
   const id = useId();
+  const [compact, setCompact] = useState(
+    () => window.matchMedia(PHONE_LAYOUT).matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_LAYOUT);
+    const update = () => setCompact(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const tabs: readonly SettingsTab[] = [
+    ...(compact ? (["general"] as const) : []),
     ...(rules ? (["rules"] as const) : []),
     ...PERSONAL_TABS,
     ...(debugAvailable ? (["debug"] as const) : []),
@@ -151,6 +165,7 @@ export default function SettingsPanel({
     tabRefs.current[next]?.focus();
   };
   const tabLabels: Record<SettingsTab, string> = {
+    general: t("Général", "General", "Chung"),
     rules: t("Règles", "Rules", "Luật chơi"),
     video: t("Vidéo", "Video", "Hình ảnh"),
     accessibility: t("Accessibilité", "Accessibility", "Trợ năng"),
@@ -192,8 +207,8 @@ export default function SettingsPanel({
           ? t("Connexion en cours…", "Connecting…", "Đang kết nối…")
           : t("Reconnexion en cours…", "Reconnecting…", "Đang kết nối lại…");
 
-  return (
-    <div className="personal-settings">
+  const general = (
+    <>
       <div className="pause-setting settings-language">
         <label htmlFor={`${id}-language`}>
           {t("Langue", "Language", "Ngôn ngữ")}
@@ -276,6 +291,11 @@ export default function SettingsPanel({
           {streamer ? t("Activé", "On", "Bật") : t("Désactivé", "Off", "Tắt")}
         </strong>
       </div>
+    </>
+  );
+  return (
+    <div className="personal-settings">
+      {!compact && general}
       <div
         className="pause-tabs"
         role="tablist"
@@ -315,6 +335,7 @@ export default function SettingsPanel({
           // biome-ignore lint/a11y/noNoninteractiveTabindex: WAI-ARIA panels without controls need a keyboard focus target.
           tabIndex={0}
         >
+          {value === "general" && general}
           {value === "rules" && rules && (
             <div className="pause-rules">
               {(rules.disabled || !rules.save) && (
@@ -338,6 +359,16 @@ export default function SettingsPanel({
           {value === "video" && (
             <div className="pause-video-settings">
               <GraphicsToggle />
+              <label className="pause-view-lock">
+                <input
+                  type="checkbox"
+                  checked={tetTheme}
+                  onChange={(event) =>
+                    updateSettings({ tetTheme: event.target.checked })
+                  }
+                />
+                {t("Décor du Têt", "Tết decorations", "Trang trí Tết")}
+              </label>
               <div className="pause-setting">
                 <ActionButton
                   type="button"
@@ -442,7 +473,7 @@ export default function SettingsPanel({
                     ? t(
                         "En partie : glisser horizontalement pour tourner autour du plateau, verticalement pour passer d’une vue basse à une vue de dessus. Maj + glisser pour déplacer. Molette, pincer ou + / - pour zoomer. 0 pour la vue par défaut. Le verrouillage bloque les gestes et le zoom.",
                         "In a match: drag sideways to turn around the board, up/down to move between a low and overhead view. Shift + drag to move. Wheel, pinch or + / - to zoom. 0 for the default view. Locking blocks gestures and zoom.",
-                        "Trong ván, kéo ngang để xoay và cuộn để thu phóng.",
+                        "Kéo một ngón trên bàn cờ để xoay, chụm hoặc tách hai ngón để thu phóng. Nhấc cả hai ngón trước khi xoay tiếp. Trên máy tính, dùng chuột để kéo và cuộn.",
                       )
                     : t(
                         "Le plateau simplifié ne permet pas de zoomer ni de déplacer la vue.",

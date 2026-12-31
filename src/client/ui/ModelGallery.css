@@ -70,3 +70,47 @@
     #100f2c
   );
 }
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  dialog.model-gallery[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 42%);
+    align-items: center;
+    gap: 6px 14px;
+    width: min(
+      720px,
+      calc(
+        100vw -
+        28px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+    max-height: calc(100dvh - 20px - env(safe-area-inset-bottom));
+    padding: 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .model-gallery .model-stage {
+    grid-area: 1 / 1 / 5 / 2;
+    height: min(320px, calc(100dvh - 48px - env(safe-area-inset-bottom)));
+    margin: 0;
+    min-width: 0;
+  }
+  .model-gallery :is(header, .model-nav, label) {
+    grid-column: 2;
+    margin: 0;
+    gap: 5px;
+    min-height: 38px;
+  }
+  .model-gallery header {
+    font-size: 15px;
+  }
+  .model-gallery select {
+    min-width: 0;
+    padding-inline: 3px;
+  }
+  .model-gallery input {
+    height: 36px;
+  }
+}

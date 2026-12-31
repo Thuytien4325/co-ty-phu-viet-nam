@@ -52,7 +52,7 @@ export function SkillMoment() {
   }, [moment]);
   const layer = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
-  const showing = moment !== null;
+  const showing = moment?.id;
   useLayoutEffect(() => {
     if (showing && layer.current) return placeSkill(layer.current);
   }, [showing]);

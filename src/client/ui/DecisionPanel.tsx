@@ -50,7 +50,7 @@ import {
 } from "./board-pick.js";
 import CardArt from "./CardArt.js";
 import CityIllustration from "./CityIllustration.js";
-import { cardName } from "./chance-display.js";
+import { cardName, describeChanceCard } from "./chance-display.js";
 import Icon from "./Icon.js";
 import { BankOffer, WorldNotice } from "./Market.js";
 import { NoticeArt } from "./Notice.js";
@@ -58,7 +58,10 @@ import RollButton from "./RollButton.js";
 import { SkillButton } from "./SkillButton.js";
 import "./DecisionPanel.css";
 
+import { suggestSale } from "./suggest-sale.js";
 export type DecisionPanelProps = {
+  saleTiles?: readonly number[];
+  onSaleTiles?: (tiles: readonly number[]) => void;
   state: PublicState;
   /** The seat this screen acts for now; null for someone watching. */
   seat: Seat | null;
@@ -133,6 +136,12 @@ function cardTargetCopy(
       (player) => player.seat === cashRankedOpponent(state, seat, most),
     )?.name ?? t("un adversaire", "an opponent", "một đối thủ");
   switch (card) {
+    case "Dog Chase":
+    case "Cash on Delivery":
+    case "Raise Road":
+    case "Land Tour":
+    case "Film Crew":
+      return describeChanceCard(card, state.config).short;
     case "Contractor":
       return t(
         "Choisissez votre ville qui recevra un niveau de construction offert.",
@@ -300,6 +309,38 @@ function actionLabel(action: Action, state: PublicState): string {
             `Đổi ${tileName(pending.sourceTile, state.config)} lấy ${tileName(action.tile, state.config)}`,
           );
         const city = tileName(action.tile, state.config);
+        if (
+          pending.card === "Dog Chase" ||
+          pending.card === "Cash on Delivery"
+        ) {
+          if (getProperty(state, action.tile)?.shielded)
+            return (
+              t("Briser le bouclier", "Break shield", "Phá khiên") +
+              " · " +
+              city
+            );
+          return (
+            (pending.card === "Dog Chase"
+              ? t("Lâcher le chien", "Release dog", "Thả chó")
+              : t("Envoyer le colis", "Send parcel", "Gửi đơn COD")) +
+            " · " +
+            city
+          );
+        }
+        if (pending.card === "Raise Road")
+          return t(
+            `Barrer la route à ${city}`,
+            `Block ${city}`,
+            `Nâng đường tại ${city}`,
+          );
+        if (pending.card === "Land Tour")
+          return t(`Aller à ${city}`, `Visit ${city}`, `Đến ${city}`);
+        if (pending.card === "Film Crew")
+          return (
+            city +
+            " · +" +
+            money(50000 + 30000 * (getProperty(state, action.tile)?.level ?? 0))
+          );
         if (pending.card === "Forced Sale")
           return t(
             `Forcer la vente de ${city}`,
@@ -338,6 +379,8 @@ function actionLabel(action: Action, state: PublicState): string {
       );
     case "UseRentCard":
       return cardName(action.card);
+    case "DeclareBankruptcy":
+      return t("Déclarer faillite", "Declare bankruptcy", "Tuyên bố phá sản");
     case "Decline":
       return state.pending?.kind === "sell"
         ? settledSale(state)
@@ -469,6 +512,7 @@ function confirmLabel(action: Action, state: PublicState): string {
         `Travel here · ${money(actionCost(state, action))}`,
         `Đến đây · ${money(actionCost(state, action))}`,
       );
+    case "DeclareBankruptcy":
     case "Decline":
       return settledSale(state)
         ? t("Terminer les ventes", "Finish selling", "Bán xong")
@@ -617,6 +661,8 @@ function useTaiResult() {
 export default function DecisionPanel({
   state,
   seat: viewer,
+  saleTiles = [],
+  onSaleTiles,
   playerName,
   act,
   blocked,
@@ -696,15 +742,18 @@ export default function DecisionPanel({
   const selectedAction =
     pending?.kind === "sell"
       ? selection?.pending === pending &&
-        selection.action === "Decline:" &&
+        selection.action === "DeclareBankruptcy:" &&
         selection.tile === selected
-        ? actions.find((action) => action.type === "Decline")
+        ? actions.find((action) => action.type === "DeclareBankruptcy")
         : destinationChoice
       : selection?.decision === decisionKey
         ? (actions.find((action) => actionKey(action) === selection.action) ??
           fallbackChoice)
         : fallbackChoice;
   const decline = actions.find((action) => action.type === "Decline");
+  const saleExit = saleSettled
+    ? decline
+    : actions.find((a) => a.type === "DeclareBankruptcy");
   const decisionTile =
     pending && "tile" in pending
       ? pending.tile
@@ -750,7 +799,9 @@ export default function DecisionPanel({
     : 0;
   const refund =
     selectedAction?.type === "Sell"
-      ? propertyRefund(state, selectedAction.tile)
+      ? saleTiles.length
+        ? saleTiles.reduce((sum, tile) => sum + propertyRefund(state, tile), 0)
+        : propertyRefund(state, selectedAction.tile)
       : null;
   // A flight past Start collects the salary on the way.
   const salary =
@@ -860,6 +911,17 @@ export default function DecisionPanel({
         ),
       )
     : 0;
+  const urgency =
+    ownTurn &&
+    pending &&
+    !busy &&
+    !rngBusy &&
+    state.pause?.kind !== "paused" &&
+    countdown <= 5
+      ? countdown <= 2
+        ? "critical"
+        : "warning"
+      : undefined;
   const lastTick = useRef<string | null>(null);
   useEffect(() => {
     if (
@@ -942,14 +1004,24 @@ export default function DecisionPanel({
               ]
             : decisionCopy(pending?.kind ?? "roll");
   const bankruptcy =
-    selectedAction?.type === "Decline" &&
+    selectedAction?.type === "DeclareBankruptcy" &&
     pending?.kind === "sell" &&
     !saleSettled;
   useEffect(() => {
-    if (state.pause?.kind === "paused") return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [state.pause?.kind]);
+    const deadline = pending?.deadline;
+    if (deadline === undefined || state.pause?.kind === "paused") return;
+    // Follow the server deadline even after the tab was asleep.
+    let timer: number;
+    function tick(end: number) {
+      const time = Date.now();
+      setNow(time);
+      const left = end - time;
+      if (left > 0)
+        timer = window.setTimeout(() => tick(end), left % 1000 || 1000);
+    }
+    tick(deadline);
+    return () => window.clearTimeout(timer);
+  }, [state.pause?.kind, pending?.deadline]);
   useEffect(() => {
     if (!modalOpen) return;
     const dialog = dialogRef.current;
@@ -988,7 +1060,11 @@ export default function DecisionPanel({
       !blocked &&
       actions.some((action) => actionKey(action) === actionKey(selectedAction))
     )
-      act(selectedAction);
+      act(
+        selectedAction.type === "Sell" && saleTiles.length > 1
+          ? { type: "Sell", tile: saleTiles[0], additional: saleTiles.slice(1) }
+          : selectedAction,
+      );
   }
   // While animations play, name the player the board is showing, not the
   // server's next one: a purchase still animates after the turn has passed.
@@ -1027,6 +1103,7 @@ export default function DecisionPanel({
         {timer && (
           <span
             className="decision-timer"
+            data-urgency={urgency}
             role="timer"
             aria-label={t(
               `${countdown} secondes restantes`,
@@ -1062,7 +1139,7 @@ export default function DecisionPanel({
                   )
                 : saleSettled
                   ? t("Vendre encore ?", "Sell more?", "Bán thêm?")
-                  : t("Vendre une ville", "Sell a city", "Bán thành phố"),
+                  : t("Vendre des biens", "Sell properties", "Bán đất trả nợ"),
             )}
           </h2>
           <dl className="sale-ledger">
@@ -1102,6 +1179,7 @@ export default function DecisionPanel({
           {timer && (
             <span
               className="decision-timer"
+              data-urgency={urgency}
               role="timer"
               aria-label={t(
                 `${countdown} secondes restantes`,
@@ -1140,29 +1218,59 @@ export default function DecisionPanel({
             >
               <div>
                 <strong>
-                  {decisionTile !== undefined
-                    ? tileName(decisionTile, state.config)
+                  {saleTiles.length
+                    ? saleTiles
+                        .map((tile) => tileName(tile, state.config))
+                        .join(" · ")
                     : t(
-                        "Choisissez une ville",
-                        "Choose a city",
-                        "Chọn thành phố",
+                        "Sélectionnez un ou plusieurs biens",
+                        "Select one or more properties",
+                        "Chọn một hoặc nhiều ô",
                       )}
                 </strong>
                 <span>
-                  {property
-                    ? levelName(property.level)
-                    : t(
-                        "Cliquez une ville en surbrillance",
-                        "Click a highlighted city",
-                        "Nhấn vào thành phố sáng",
-                      )}
+                  {t(
+                    "Touchez à nouveau pour retirer",
+                    "Tap again to deselect",
+                    "Chạm lại để bỏ chọn",
+                  )}
                 </span>
               </div>
               {refund !== null && <b>+{money(refund)}</b>}
             </div>
           )}
           <div className="sale-confirmation">
-            {decline && (
+            {!bankruptcy && !saleSettled && onSaleTiles && (
+              <button
+                type="button"
+                className="button sale-auto"
+                disabled={blocked}
+                onClick={() =>
+                  onSaleTiles(
+                    suggestSale(
+                      pending.targets.map((tile) => ({
+                        tile,
+                        amount: propertyRefund(state, tile),
+                      })),
+                      -(active?.cash ?? 0),
+                    ),
+                  )
+                }
+              >
+                {t("Auto", "Auto-select", "Tự chọn")}
+              </button>
+            )}
+            {!bankruptcy && saleTiles.length > 0 && onSaleTiles && (
+              <button
+                type="button"
+                className="button quiet"
+                disabled={blocked}
+                onClick={() => onSaleTiles([])}
+              >
+                {t("Effacer", "Clear", "Bỏ chọn")}
+              </button>
+            )}
+            {saleExit && (
               <ActionButton
                 type="button"
                 className="button quiet"
@@ -1170,8 +1278,8 @@ export default function DecisionPanel({
                 disabledReason={unavailableReason}
                 onClick={() => {
                   if (bankruptcy) setSelection(null);
-                  else if (saleSettled) act(decline);
-                  else choose(decline);
+                  else if (saleSettled) act(saleExit);
+                  else choose(saleExit);
                 }}
               >
                 {bankruptcy
@@ -1198,13 +1306,19 @@ export default function DecisionPanel({
             >
               {blocked
                 ? t("Veuillez patienter…", "Please wait…", "Vui lòng đợi…")
-                : selectedAction
-                  ? confirmLabel(selectedAction, state)
-                  : t(
-                      "Choisissez une ville",
-                      "Choose a city",
-                      "Chọn thành phố",
-                    )}
+                : selectedAction?.type === "Sell" && saleTiles.length > 1
+                  ? t(
+                      `Vendre ${saleTiles.length} biens`,
+                      `Sell ${saleTiles.length} lots`,
+                      `Bán ${saleTiles.length} ô`,
+                    )
+                  : selectedAction
+                    ? confirmLabel(selectedAction, state)
+                    : t(
+                        "Choisissez une ville",
+                        "Choose a city",
+                        "Chọn thành phố",
+                      )}
               <Icon name="arrow" size={18} />
             </ActionButton>
           </div>
@@ -1289,6 +1403,7 @@ export default function DecisionPanel({
           )}
           <span
             className="decision-timer"
+            data-urgency={urgency}
             role="timer"
             aria-label={t(
               `${countdown} secondes restantes`,
@@ -1667,7 +1782,11 @@ export default function DecisionPanel({
                     )}
                   </small>
                 </span>
-                <span className="decision-dock-timer" role="timer">
+                <span
+                  className="decision-dock-timer"
+                  data-urgency={urgency}
+                  role="timer"
+                >
                   {countdown}s
                 </span>
               </button>
@@ -1677,11 +1796,13 @@ export default function DecisionPanel({
                   (a) =>
                     a.type !== "Deposit" &&
                     a.type !== "Borrow" &&
-                    a.type !== "UseSkill",
+                    a.type !== "UseSkill" &&
+                    a.type !== "DeclareBankruptcy",
                 )
                 .map((action) =>
                   action.type === "Roll" ? (
                     <RollButton
+                      urgentSeconds={urgency ? countdown : undefined}
                       key={actionKey(action)}
                       label={actionLabel(action, state)}
                       disabled={blocked}
@@ -1786,6 +1907,7 @@ export default function DecisionPanel({
                   actions={actions}
                   act={act}
                   blocked={blocked}
+                  urgency={urgency}
                   countdown={countdown}
                 />
               )}

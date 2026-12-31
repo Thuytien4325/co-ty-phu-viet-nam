@@ -15,6 +15,12 @@ import "./Reactions.css";
 
 function label(kind: Reaction) {
   return {
+    ufo: "UFO bắt cóc",
+    buffalo: "Trâu đuổi",
+    bees: "Ong chích",
+    pit: "Sập bẫy",
+    magnet: "Nam châm",
+    rocket: "Bắn tên lửa",
     slipper: "Ném dép tổ ong",
     stink: "Thả bom thối",
     frog: "Hóa ếch · 10s",
@@ -35,6 +41,12 @@ function label(kind: Reaction) {
 }
 
 function Sticker({ kind }: { kind: Reaction }) {
+  if (["ufo", "buffalo", "bees", "pit", "magnet", "rocket"].includes(kind))
+    return (
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <image href={`/art/party/${kind}.svg`} width="64" height="64" />
+      </svg>
+    );
   if (partyIcon[kind])
     return (
       <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -562,7 +574,12 @@ export function ReactionFlight({
       soundReaction(event.kind);
       window.dispatchEvent(
         new CustomEvent("party-hit", {
-          detail: { seat: recipient, kind: event.kind, reduced },
+          detail: {
+            seat: recipient,
+            source: event.reflected ? event.target : event.seat,
+            kind: event.kind,
+            reduced,
+          },
         }),
       );
       if (!reduced && partyIcon[event.kind]) {
@@ -606,6 +623,12 @@ export function ReactionFlight({
     };
   }, [event, finish, reduced]);
   const symbol = {
+    ufo: "✦",
+    buffalo: "✦",
+    bees: "✦",
+    pit: "✦",
+    magnet: "✦",
+    rocket: "✦",
     slipper: "✦",
     stink: "🟢",
     frog: "✦",

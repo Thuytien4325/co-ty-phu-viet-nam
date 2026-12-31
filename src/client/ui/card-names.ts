@@ -115,6 +115,22 @@ const names: Record<ChanceCard, CardNames> = {
     "Ăn ké tiệc cưới",
   ],
   "Scrap Sale": ["Vente de ferraille", "Scrap Sale", "Bán ve chai"],
+  "Dog Chase": ["Chien de garde", "Dog Chase", "Thả chó đuổi"],
+  "Cash on Delivery": ["Colis piégé", "Cash on Delivery", "Bom hàng COD"],
+  "Raise Road": ["Route barrée", "Raise Road", "Nâng đường chặn lối"],
+  "Land Tour": ["Visite immobilière", "Land Tour", "Đi xem đất"],
+  "Film Crew": ["Tournage", "Film Crew", "Cho đoàn phim thuê nhà"],
+  "Brick Delivery": [
+    "Livraison de briques",
+    "Brick Delivery",
+    "Ba má gửi gạch",
+  ],
+  "Wrong Address": ["Mauvaise adresse", "Wrong Address", "Thợ xây nhầm nhà"],
+  "Bubble Tea Roof": [
+    "Un étage pour du thé",
+    "Bubble Tea Roof",
+    "Bán mái uống trà sữa",
+  ],
   "Fortune Teller": [
     "Bonne voyante",
     "Accurate Fortune Teller",

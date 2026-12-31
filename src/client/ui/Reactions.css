@@ -45,7 +45,9 @@
   inset: auto auto 127px 14px;
   margin: 0;
   padding: 13px 11px 10px;
-  width: min(324px, 95vw);
+  width: min(364px, 95vw);
+  max-height: calc(100dvh - 144px);
+  overflow-y: auto;
   border: 2px solid #fff;
   border-radius: 19px;
   color: #183b4a;
@@ -69,7 +71,7 @@
 }
 .reaction-menu > div {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
 }
 .reaction-menu button {
@@ -231,4 +233,38 @@
 .reaction-impact[data-kind="bolt"] i {
   color: #fff53d;
   text-shadow: 0 0 4px #2852df;
+}
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .reaction-menu[data-target] {
+    inset: 0;
+    margin: auto;
+    width: min(660px, calc(100vw - 2 * var(--edge) - 18px));
+    max-height: calc(100dvh - 20px - var(--safe-b));
+    padding: 0 8px 8px;
+    overscroll-behavior: contain;
+  }
+  .game-shell .reaction-menu > strong {
+    position: sticky;
+    top: 0;
+    background: #fffcf2;
+    padding: 8px 4px;
+    z-index: 1;
+  }
+  .game-shell .reaction-menu > div {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .game-shell .reaction-menu button {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 44px;
+    text-align: left;
+    padding: 4px;
+    gap: 5px;
+  }
+  .game-shell .reaction-menu svg {
+    width: 29px;
+    height: 29px;
+    flex: none;
+  }
 }

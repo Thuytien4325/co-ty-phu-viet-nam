@@ -1,4 +1,4 @@
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
@@ -10,6 +10,7 @@ import { FacePhotoHead } from "./FacePhotoHead.js";
 import { GlbCharacter } from "./GlbCharacter.js";
 import {
   findGlbCharacter,
+  rememberPortrait,
   useCustomGlbUrl,
   useGlbCatalog,
   useSeatGlbId,
@@ -17,6 +18,39 @@ import {
 import { mascot } from "./mascot.js";
 import { siteGeometry } from "./vietnam-sites.js";
 
+function CaptureLocalPortrait({ url }: { url: string }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        const source = gl.domElement;
+        const size = Math.min(source.width, source.height);
+        if (!size || gl.getContext().isContextLost()) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 192;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        gl.render(scene, camera);
+        ctx.drawImage(
+          source,
+          (source.width - size) / 2,
+          (source.height - size) / 2,
+          size,
+          size,
+          0,
+          0,
+          192,
+          192,
+        );
+        rememberPortrait(url, canvas.toDataURL("image/webp", 0.9));
+      } catch {
+        /* Keep the standard avatar if the preview cannot be read. */
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [url, gl, scene, camera]);
+  return null;
+}
 export default function ModelStage({
   place,
   angle,
@@ -181,6 +215,9 @@ export default function ModelStage({
         )
       }
     >
+      {customGlbUrl && glbReadyFor === customGlbUrl && (
+        <CaptureLocalPortrait url={customGlbUrl} />
+      )}
       <hemisphereLight args={["#fff7ed", "#d5e6ff", 1.45]} />
       <directionalLight
         castShadow

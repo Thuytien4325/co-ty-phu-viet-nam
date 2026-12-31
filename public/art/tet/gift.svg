@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 100"><title>Quà Tết</title>
+<defs>
+<linearGradient id="red" x2="0" y2="1"><stop stop-color="#ff5634"/><stop offset="1" stop-color="#c7112e"/></linearGradient>
+<linearGradient id="gold" x2=".7" y2="1"><stop stop-color="#fff6a4"/><stop offset="1" stop-color="#ffb124"/></linearGradient>
+<g id="packet" stroke-linejoin="round">
+<rect width="46" height="70" rx="5" fill="url(#red)" stroke="#a41e27" stroke-width="2"/>
+<rect x="4" y="4" width="38" height="62" rx="3" fill="none" stroke="#f9b046"/>
+<path d="M1 6Q23 27 45 6" fill="#bd1028" stroke="#ffcd55" stroke-width="2"/>
+<path d="M23 20 40 37 23 54 6 37Z" fill="#ab1821" stroke="#ffcf61" stroke-width="2"/>
+<path d="M23 36C10 24 36 24 23 36C35 23 40 43 25 37C42 40 23 53 24 39C22 55 7 39 21 37C6 41 11 23 23 36" fill="url(#gold)"/><circle cx="23" cy="37" r="3" fill="#ff8c20"/>
+</g>
+</defs>
+<ellipse cx="68" cy="87" rx="49" ry="6" fill="#e99b59" opacity=".25"/>
+<use href="#packet" transform="translate(22 22) rotate(-14)"/>
+<use href="#packet" transform="translate(66 6) rotate(16)"/>
+<g fill="url(#gold)" stroke="#df7516" stroke-width="2">
+<path d="M72 66q17 8 26-6 10 13 26 5l-8 18q-19 12-37 0Z"/><ellipse cx="98" cy="67" rx="13" ry="9"/>
+<circle cx="36" cy="76" r="14"/><path d="M31 71h10v10H31Z" fill="#e38425"/>
+</g>
+<path d="M15 33q0 10 9 10-9 0-9 11-1-11-10-11 10 0 10-10M117 21q0 10 8 10-8 0-8 10 0-10-8-10 8 0 8-10" fill="#ffac15"/>
+</svg>

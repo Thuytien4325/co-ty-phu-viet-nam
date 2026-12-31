@@ -20,7 +20,6 @@ import {
 } from "../../shared/board/index.js";
 import type {
   GameConfig,
-  GameEvent,
   KeepCard,
   PublicState,
   Seat,
@@ -41,6 +40,11 @@ import { diceThrow, jolt, lift, travel } from "../dice-throw.js";
 import type { AnimationContext } from "../director/director.js";
 import { director, useDirector } from "../director/director.js";
 import { disasterIcon } from "../disaster.js";
+import {
+  type CashTransfer,
+  cashTransfer,
+  siteColor,
+} from "../event-effects.js";
 import { useLocale } from "../i18n.js";
 import { nightAt, useSettings } from "../settings/store.js";
 import {
@@ -59,9 +63,17 @@ import {
   tilePrice,
 } from "../ui/board-display.js";
 import { useCharacter, useFacePhoto } from "../ui/Characters.js";
-import { type Season, type Sky, seasonFor, skyFor } from "../weather.js";
+import { lineFinishTiles } from "../ui/line-finish.js";
+import {
+  boardSeason,
+  roofSnow,
+  type Season,
+  type Sky,
+  skyFor,
+} from "../weather.js";
 import { ConcertHost, HOST_BASE } from "./ConcertLights.js";
 import { FacePhotoHead } from "./FacePhotoHead.js";
+import { Charm, VictoryFlag } from "./FestivalArt.js";
 import { GlbCharacter } from "./GlbCharacter.js";
 import {
   findGlbCharacter,
@@ -70,16 +82,21 @@ import {
   useSeatGlbId,
 } from "./glb-registry.js";
 import { HouseProvider, useHouseModels } from "./HouseModels.js";
+import { LineMoment, Outage, sideLots } from "./LineMoment.js";
 import { MiniatureBay } from "./MiniatureBay.js";
+import { MoneyMoments } from "./MoneyMoments.js";
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
-import { Badge, PartyPawn } from "./PartyPawn.js";
+import { PartyPawn } from "./PartyPawn.js";
+import { Mini } from "./PrankProp.js";
 import { SpaceWhale } from "./SpaceWhale.js";
+import { StreetLife } from "./StreetLife.js";
 import { Climate, Surface } from "./Surface.js";
-import { hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
+import { courtyard, hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
 import { siteGeometry } from "./vietnam-sites.js";
 import "./BoardScene.css";
 import { useAmbientMotion } from "./ambient.js";
+import { BoardFrameGuard } from "./BoardFrameGuard.js";
 import {
   BOARD_ELEVATION,
   type BoardOrientation,
@@ -169,6 +186,7 @@ type BoardProps = {
   targets?: readonly number[] | null;
   picked?: number | null;
   pickKey?: string;
+  viewerSeat?: Seat | null;
   pickSeat?: Seat;
   preview?: boolean;
   zoom?: number;
@@ -184,6 +202,7 @@ type BoardProps = {
   /** Where the roll button sits on screen, in canvas pixels. */
   onRollAnchor?: (point: { x: number; y: number }) => void;
   saleSeat?: Seat;
+  saleSelected?: readonly number[];
   saleBlocked?: boolean;
   onPrisonMoment?: (moment: PrisonMoment) => void;
 };
@@ -329,7 +348,7 @@ function SeasonalParticles({
 }) {
   const flakes = useRef<THREE.InstancedMesh>(null);
   const winter = season === "winter";
-  const count = (winter ? 240 : 94) / (low ? 2 : 1);
+  const count = (winter ? 150 : 94) / (low ? 2 : 1);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ clock }) => {
     const mesh = flakes.current;
@@ -341,7 +360,7 @@ function SeasonalParticles({
       const x = (((i * 0.75487766) % 1) - 0.5) * BOARD_HALF * 2.5;
       const z = (((i * 0.56984029) % 1) - 0.5) * BOARD_HALF * 2.5;
       const r =
-        (winter ? 0.027 : 0.048) *
+        (winter ? 0.021 : 0.048) *
         (0.8 + (i % 5) * 0.11) *
         Math.min(1, t * 12, (1 - t) * 12);
       dummy.position.set(
@@ -371,16 +390,28 @@ function SeasonalParticles({
   );
 }
 
+function flooded(view: PublicState | null | undefined) {
+  return (
+    view?.status === "active" &&
+    view.worldEvent?.kind === "flood" &&
+    view.config.partyEffects !== false &&
+    view.config.vietnamEvents !== false
+  );
+}
 function BoardBase({
+  flood,
+  shadows,
   season,
   sky,
   night,
   onRendered,
   boardRule,
 }: {
+  flood: boolean;
   season: Season;
   sky: Sky;
   night: boolean;
+  shadows: boolean;
   onRendered: () => void;
   boardRule: BoardRule;
 }) {
@@ -396,8 +427,8 @@ function BoardBase({
     [boardRule, boardMap, season, palette],
   );
   const road = useMemo(
-    () => roadTexture(season, sky, palette),
-    [season, sky, palette],
+    () => roadTexture(season, sky, palette, flood),
+    [season, sky, palette, flood],
   );
   const wet = sky === "rain" || sky === "storm";
   const lawnTint = night
@@ -418,10 +449,12 @@ function BoardBase({
   const seam = 0.1;
   return (
     <group>
-      <mesh position={[0, BOARD_BOTTOM - 0.002, 0]} receiveShadow>
-        <boxGeometry args={[200, 0.002, 200]} />
-        <shadowMaterial opacity={0.13} />
-      </mesh>
+      {shadows && (
+        <mesh position={[0, BOARD_BOTTOM - 0.002, 0]} receiveShadow>
+          <boxGeometry args={[200, 0.002, 200]} />
+          <shadowMaterial opacity={0.13} />
+        </mesh>
+      )}
       <mesh
         position={[0, (BOARD_BOTTOM + seam) / 2, 0]}
         receiveShadow
@@ -450,7 +483,17 @@ function BoardBase({
         <planeGeometry args={[INNER_HALF * 2, INNER_HALF * 2]} />
         <meshBasicMaterial
           map={road}
-          color={wet ? "#a6d2f6" : night ? "#bbcdec" : "#ffffff"}
+          color={
+            flood
+              ? night
+                ? "#9dcef3"
+                : "#ffffff"
+              : wet
+                ? "#a6d2f6"
+                : night
+                  ? "#bbcdec"
+                  : "#ffffff"
+          }
           toneMapped={false}
         />
       </mesh>
@@ -466,10 +509,17 @@ function BoardBase({
   );
 }
 
+const ROAD_LIFT = 0.36;
+function liftAt(state: PublicState | null | undefined, tile: number) {
+  return state && getProperty(state, tile)?.roadblock ? ROAD_LIFT : 0;
+}
 const TileFace = memo(function TileFace({
+  lift,
   index,
   amount,
   owner,
+  ownerNumber,
+  mine,
   salary,
   onSelect,
   preview,
@@ -480,9 +530,12 @@ const TileFace = memo(function TileFace({
   taiXiuTile,
   unpowered,
 }: {
+  lift: number;
   index: number;
   amount: number | null;
   owner: Seat | null;
+  ownerNumber?: number;
+  mine: boolean;
   salary: number;
   onSelect: (tile: number) => void;
   preview?: boolean;
@@ -512,6 +565,8 @@ const TileFace = memo(function TileFace({
               boardMap: boardMap ?? "world",
               amount,
               owner,
+              ownerNumber,
+              mine,
               locale,
               forSale,
               boardRule,
@@ -520,11 +575,14 @@ const TileFace = memo(function TileFace({
         season,
         sky,
         index,
+        forSale ? null : owner,
       ),
     [
       index,
       amount,
       owner,
+      ownerNumber,
+      mine,
       locale,
       salary,
       forSale,
@@ -541,7 +599,7 @@ const TileFace = memo(function TileFace({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: R3F meshes are inspected with the accessible board controls.
     <mesh
-      position={[x, LOT_TOP + 0.0015, z]}
+      position={[x, LOT_TOP + lift + 0.0015, z]}
       rotation={[-Math.PI / 2, 0, faceRotation(index)]}
       receiveShadow
       onClick={(event) => {
@@ -571,6 +629,7 @@ const TileFace = memo(function TileFace({
 });
 
 function BoardTiles({
+  viewerSeat,
   state,
   config,
   selected,
@@ -601,13 +660,10 @@ function BoardTiles({
     for (const tile of board) {
       const [x, z] = tileCenter(tile.index);
       const [along, depth] = tileSize(tile.index);
-      transforms.position.set(x, (BOARD_TOP + LOT_TOP) / 2, z);
+      const top = LOT_TOP + liftAt(state, tile.index);
+      transforms.position.set(x, (BOARD_TOP + top) / 2, z);
       transforms.rotation.set(0, tileRotation(tile.index), 0);
-      transforms.scale.set(
-        along - LOT_GAP,
-        LOT_TOP - BOARD_TOP,
-        depth - LOT_GAP,
-      );
+      transforms.scale.set(along - LOT_GAP, top - BOARD_TOP, depth - LOT_GAP);
       transforms.updateMatrix();
       mesh.current.setMatrixAt(tile.index, transforms.matrix);
       const owner = state ? getProperty(state, tile.index)?.owner : null;
@@ -652,9 +708,16 @@ function BoardTiles({
         const owner = property?.owner ?? null;
         return (
           <TileFace
+            lift={property?.roadblock ? ROAD_LIFT : 0}
             key={tile.index}
             index={tile.index}
             owner={owner}
+            mine={owner != null && owner === viewerSeat}
+            ownerNumber={
+              state && owner != null
+                ? state.turnOrder.indexOf(owner) + 1
+                : undefined
+            }
             salary={salary}
             dimmed={Boolean(targets && !targets.includes(tile.index))}
             unpowered={Boolean(
@@ -701,7 +764,143 @@ function outlineGeometry(width: number, depth: number, border: number) {
   return new THREE.ShapeGeometry(shape);
 }
 
-function TileFocus({ state, selected, preview, targets }: BoardProps) {
+function EventBorders({
+  state,
+  geometry,
+  animated,
+}: {
+  state: PublicState;
+  geometry: THREE.ShapeGeometry;
+  animated: boolean;
+}) {
+  const mesh =
+    useRef<THREE.InstancedMesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>>(
+      null,
+    );
+  const start = useRef(0);
+  const invalidate = useThree((s) => s.invalidate);
+  const event = state.worldEvent;
+  const lots = state.properties;
+  useLayoutEffect(() => {
+    const marks = mesh.current;
+    if (!marks) return;
+    const transform = new THREE.Object3D(),
+      tint = new THREE.Color();
+    let n = 0;
+    for (const lot of lots) {
+      const color = siteColor(event, lot);
+      if (!color) continue;
+      const [x, z] = tileCenter(lot.tile);
+      transform.position.set(
+        x,
+        LOT_TOP + 0.009 + (lot.roadblock ? ROAD_LIFT : 0),
+        z,
+      );
+      transform.rotation.set(-Math.PI / 2, 0, tileRotation(lot.tile));
+      transform.scale.set(0.87, 0.92, 1);
+      transform.updateMatrix();
+      marks.setMatrixAt(n, transform.matrix);
+      marks.setColorAt(n++, tint.set(color));
+    }
+    marks.count = n;
+    marks.instanceMatrix.needsUpdate = true;
+    if (marks.instanceColor) marks.instanceColor.needsUpdate = true;
+    invalidate();
+  }, [event, lots, invalidate]);
+  useLayoutEffect(() => {
+    if (event) start.current = performance.now();
+  }, [event]);
+  useFrame(() => {
+    const marks = mesh.current;
+    if (!marks?.count) return;
+    const t = animated
+      ? Math.min(1, (performance.now() - start.current) / 1800)
+      : 1;
+    marks.material.opacity = 0.78 + 0.22 * Math.cos(6 * Math.PI * t) * (1 - t);
+    if (t < 1) invalidate();
+  });
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, undefined, lots.length]}
+      raycast={() => null}
+      frustumCulled={false}
+      renderOrder={1}
+    >
+      <meshBasicMaterial transparent toneMapped={false} depthWrite={false} />
+    </instancedMesh>
+  );
+}
+
+// Only request a frame when the border changes, even on low graphics.
+function WinningEdge({
+  state,
+  tiles,
+  outline,
+}: {
+  state: PublicState | null;
+  tiles: Set<number>;
+  outline: THREE.ShapeGeometry;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const { reducedMotion } = useDirector();
+  useEffect(() => {
+    const node = group.current;
+    if (!node) return;
+    node.visible = true;
+    invalidate();
+    if (reducedMotion) return;
+    const timer = window.setInterval(() => {
+      node.visible = !node.visible;
+      invalidate();
+    }, 650);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, invalidate]);
+  return (
+    <group ref={group}>
+      {Array.from(tiles, (tile) => {
+        const [x, z] = tileCenter(tile);
+        return (
+          <mesh
+            key={tile}
+            geometry={outline}
+            position={[x, LOT_TOP + liftAt(state, tile) + 0.009, z]}
+            rotation={[-Math.PI / 2, 0, tileRotation(tile)]}
+            renderOrder={4}
+            raycast={() => null}
+          >
+            <meshBasicMaterial
+              color="#ffce12"
+              toneMapped={false}
+              depthWrite={false}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function TileFocus({
+  state,
+  selected,
+  preview,
+  targets,
+  ...props
+}: BoardProps) {
+  const { reducedMotion } = useDirector();
+  const near = useMemo(
+    () => lineFinishTiles(preview ? null : state),
+    [preview, state],
+  );
+  const finishes = useMemo(() => {
+    const tiles = new Set(near);
+    if (!preview)
+      for (const p of state?.properties ?? [])
+        if (p.roadblock) tiles.add(p.tile);
+    return tiles;
+  }, [preview, state, near]);
   const outlines = useMemo(
     () => ({
       lot: outlineGeometry(LOT_WIDTH, LOT_DEPTH, 0.06),
@@ -722,6 +921,21 @@ function TileFocus({ state, selected, preview, targets }: BoardProps) {
   const focused = targets != null ? [] : [decisionTile, selected];
   return (
     <>
+      {state &&
+        state.config.partyEffects !== false &&
+        Array.from(near, (tile) => (
+          <LineMoment
+            key={tile}
+            state={state}
+            tile={tile}
+            lift={liftAt(state, tile)}
+            outline={outlines.lot}
+            animate={!reducedMotion && !props.lowGraphics}
+          />
+        ))}
+      {finishes.size > 0 && (
+        <WinningEdge state={state} tiles={finishes} outline={outlines.lot} />
+      )}
       {focused.map((tile, index) => {
         if (tile == null || (index === 1 && tile === decisionTile)) return null;
         const [x, z] = tileCenter(tile);
@@ -729,7 +943,7 @@ function TileFocus({ state, selected, preview, targets }: BoardProps) {
           <mesh
             key={tile}
             geometry={isCorner(tile) ? outlines.corner : outlines.lot}
-            position={[x, LOT_TOP + 0.004, z]}
+            position={[x, LOT_TOP + liftAt(state, tile) + 0.004, z]}
             rotation={[-Math.PI / 2, 0, tileRotation(tile)]}
             renderOrder={2}
           >
@@ -750,7 +964,12 @@ function TileFocus({ state, selected, preview, targets }: BoardProps) {
  * A construction animating on one tile: its buildings rise with progress.
  * An earthquake also shakes them sideways along the lot.
  */
-type Growth = { tile: number; progress: number; shake?: number };
+type Growth = {
+  collapse?: readonly number[];
+  tile: number;
+  progress: number;
+  shake?: number;
+};
 type TownsHandle = {
   draw: (state: PublicState | null, growth: Growth | null) => void;
 };
@@ -783,7 +1002,7 @@ function prism() {
  * whose shades are multiplied by the owner colour. It keeps few, large parts
  * so a full board stays calm.
  */
-function houseGeometry() {
+function houseGeometry(night: boolean) {
   const width = 0.23;
   const depth = 0.26;
   const wall = 0.185;
@@ -799,7 +1018,7 @@ function houseGeometry() {
   const chimneyTop = ridge + 0.03;
   const box = (x: number, y: number, z: number) =>
     new THREE.BoxGeometry(x, y, z);
-  const glass = "#3d6584";
+  const glass = night ? "#ffda78" : "#3d6584";
   const body = bake([
     {
       geometry: box(width, wall, depth),
@@ -895,12 +1114,18 @@ function Towns({
   const roofs = useRef<THREE.InstancedMesh>(null);
   const windows = useRef<THREE.InstancedMesh>(null);
   const details = useRef<THREE.InstancedMesh>(null);
+  const patios = useRef<THREE.InstancedMesh>(null);
+  const trees = useRef<THREE.InstancedMesh>(null);
   const houseBodies = useRef<THREE.InstancedMesh>(null);
   const houseTrims = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
-  const { lighting, boardMap } = useSettings();
-  const night = nightAt(lighting, state?.round);
+  const { lighting, boardMap, tetTheme = true } = useSettings();
+  const night = nightAt(
+    lighting,
+    state?.round,
+    tetTheme && state?.worldEvent?.midnight,
+  );
   const vietnam = boardMap === "vietnam";
   const styles = useHouseModels();
   const monuments = useRef<(THREE.Mesh | null)[]>([]);
@@ -909,9 +1134,17 @@ function Towns({
     () => (vietnam ? tiledRoof() : prism()),
     [vietnam],
   );
+  const garden = useMemo(() => courtyard(tetTheme, night), [tetTheme, night]);
+  useEffect(
+    () => () => {
+      garden.paving.dispose();
+      garden.tree.dispose();
+    },
+    [garden],
+  );
   const house = useMemo(
-    () => (vietnam ? hoiAnHouse(night) : houseGeometry()),
-    [vietnam, night],
+    () => (vietnam ? hoiAnHouse(night, tetTheme) : houseGeometry(night)),
+    [vietnam, night, tetTheme],
   );
   const draw = useCallback(
     (view: PublicState | null, growth: Growth | null) => {
@@ -920,6 +1153,8 @@ function Towns({
         !roofs.current ||
         !windows.current ||
         !details.current ||
+        !patios.current ||
+        !trees.current ||
         !houseBodies.current ||
         !houseTrims.current
       )
@@ -929,6 +1164,8 @@ function Towns({
       let windowCount = 0;
       let detailCount = 0;
       styles.begin();
+      let patioCount = 0,
+        treeCount = 0;
       let houseCount = 0;
       for (const tile of board) {
         const resort = tile.kind === "resort";
@@ -936,13 +1173,29 @@ function Towns({
         const monument = monuments.current[tile.index];
         if (monument) monument.visible = false;
         const lot = view && getProperty(view, tile.index);
+        const lotTop = LOT_TOP + (lot?.roadblock ? ROAD_LIFT : 0);
         const hosting =
           vietnam &&
           !(view && lot && isDisplayedPowerCut(view, lot)) &&
           (view?.championshipHost?.tile === tile.index ||
             (view?.worldEvent?.kind === "concert" &&
               view.worldEvent.tiles.includes(tile.index)));
-        const growing = growth?.tile === tile.index ? growth : null;
+        const ordinal = growth?.collapse?.indexOf(tile.index) ?? -1;
+        const growing =
+          growth?.collapse && ordinal >= 0
+            ? {
+                ...growth,
+                progress: THREE.MathUtils.clamp(
+                  1 -
+                    1.8 * growth.progress +
+                    (0.8 * ordinal) / growth.collapse.length,
+                  0,
+                  1,
+                ),
+              }
+            : growth?.tile === tile.index
+              ? growth
+              : null;
         let order = 0;
         const property = view ? getProperty(view, tile.index) : null;
         const owner = property?.owner;
@@ -976,7 +1229,7 @@ function Towns({
           ) => {
             const [x, z] = tilePoint(tile.index, localX, bandZ);
             dummy.rotation.set(0, tileRotation(tile.index), 0);
-            dummy.position.set(x, LOT_TOP + bottom + size[1] / 2, z);
+            dummy.position.set(x, lotTop + bottom + size[1] / 2, z);
             dummy.scale.set(...size);
             dummy.updateMatrix();
             details.current?.setMatrixAt(detailCount, dummy.matrix);
@@ -998,6 +1251,23 @@ function Towns({
         const angle = tileRotation(tile.index);
         const bandZ = buildingBandZ(tile.index);
         const [faceX, faceZ] = visibleFaces(tile.index);
+        if (!hosting && !resort) {
+          const rise = growing
+            ? growthEase(
+                THREE.MathUtils.clamp(growing.progress / GROWTH_SPAN, 0, 1),
+              )
+            : 1;
+          if (rise > 0) {
+            const [px, pz] = tilePoint(tile.index, growing?.shake ?? 0, bandZ);
+            dummy.rotation.set(0, angle, 0);
+            dummy.position.set(px, lotTop, pz);
+            dummy.scale.set(1, rise, 1);
+            dummy.updateMatrix();
+            patios.current.setMatrixAt(patioCount++, dummy.matrix);
+            if (level <= 2)
+              trees.current.setMatrixAt(treeCount++, dummy.matrix);
+          }
+        }
         // Width and height scales of the crew's next building, or null
         // before it starts.
         const stage = (): [number, number] | null => {
@@ -1025,7 +1295,7 @@ function Towns({
           );
           // The door turns toward the camera; the side walls are alike.
           dummy.rotation.set(0, faceZ > 0 ? angle : angle + Math.PI, 0);
-          dummy.position.set(x, LOT_TOP + (hosting ? HOST_BASE + 0.104 : 0), z);
+          dummy.position.set(x, lotTop + (hosting ? HOST_BASE + 0.104 : 0), z);
           dummy.scale
             .set(
               scale[0] * widthScale,
@@ -1056,7 +1326,7 @@ function Towns({
           const height = fullHeight * scale[1];
           const localX = plotX + (growing?.shake ?? 0);
           const [x, z] = tilePoint(tile.index, localX, bandZ);
-          const base = LOT_TOP;
+          const base = lotTop;
           dummy.rotation.set(0, angle, 0);
           dummy.position.set(x, base + height / 2, z);
           dummy.scale.set(width, height, depth);
@@ -1152,6 +1422,34 @@ function Towns({
             windows.current?.setMatrixAt(windowCount++, dummy.matrix);
           }
         };
+        const pennant = (
+          side: number,
+          hex: string,
+          height: number,
+          outward = false,
+        ) => {
+          const [px, pz] = tilePoint(
+            tile.index,
+            side * (outward ? 0.32 : 0.42) + (growing?.shake ?? 0),
+            bandZ,
+          );
+          const rise = Math.max(0.02, height);
+          dummy.rotation.set(0, angle, 0);
+          dummy.position.set(px, lotTop + 0.13 * rise, pz);
+          dummy.scale.set(0.02, 0.26 * rise, 0.02);
+          dummy.updateMatrix();
+          details.current?.setMatrixAt(detailCount, dummy.matrix);
+          details.current?.setColorAt(detailCount++, color.set("#6d5b4b"));
+          dummy.position.set(
+            px + Math.cos(angle) * (outward ? side : -side) * 0.07,
+            lotTop + 0.22 * rise,
+            pz - Math.sin(angle) * (outward ? side : -side) * 0.07,
+          );
+          dummy.scale.set(0.14, 0.1 * rise, 0.016);
+          dummy.updateMatrix();
+          details.current?.setMatrixAt(detailCount, dummy.matrix);
+          details.current?.setColorAt(detailCount++, color.set(hex));
+        };
         if (model && !resort && level >= 1 && level < 4) {
           smallHouse(0);
         } else if (vietnam && monument && (resort || level >= 4)) {
@@ -1165,7 +1463,7 @@ function Towns({
           const size = hosting ? 0.49 : resort ? 0.59 : 1;
           monument.position.set(
             x,
-            LOT_TOP + (hosting ? HOST_BASE + 0.104 : 0.045) * scale[1],
+            lotTop + (hosting ? HOST_BASE + 0.104 : 0.045) * scale[1],
             z,
           );
           monument.rotation.set(0, faceZ > 0 ? angle : angle + Math.PI, 0);
@@ -1175,7 +1473,7 @@ function Towns({
           dummy.rotation.set(0, angle, 0);
           dummy.position.set(
             x,
-            LOT_TOP + (hosting ? HOST_BASE + 0.084 : 0.023) * scale[1],
+            lotTop + (hosting ? HOST_BASE + 0.084 : 0.023) * scale[1],
             z,
           );
           dummy.scale.set(
@@ -1189,31 +1487,8 @@ function Towns({
           // The landmark keeps its own palette, so the owner shows on a
           // pennant at each end of the plot and a stripe along its front.
           if (!resort && !hosting) {
-            const pennant = (side: number, hex: string) => {
-              const [px, pz] = tilePoint(
-                tile.index,
-                side * 0.42 + (growing?.shake ?? 0),
-                bandZ,
-              );
-              const rise = Math.max(0.02, scale[1]);
-              dummy.rotation.set(0, angle, 0);
-              dummy.position.set(px, LOT_TOP + 0.13 * rise, pz);
-              dummy.scale.set(0.02, 0.26 * rise, 0.02);
-              dummy.updateMatrix();
-              details.current?.setMatrixAt(detailCount, dummy.matrix);
-              details.current?.setColorAt(detailCount++, color.set("#6d5b4b"));
-              dummy.position.set(
-                px + Math.cos(angle) * -side * 0.07,
-                LOT_TOP + 0.22 * rise,
-                pz - Math.sin(angle) * -side * 0.07,
-              );
-              dummy.scale.set(0.14, 0.1 * rise, 0.016);
-              dummy.updateMatrix();
-              details.current?.setMatrixAt(detailCount, dummy.matrix);
-              details.current?.setColorAt(detailCount++, color.set(hex));
-            };
-            pennant(-1, roofColor);
-            pennant(1, roofColor);
+            pennant(-1, roofColor, scale[1]);
+            pennant(1, roofColor, scale[1]);
           } else if (!preview && owner != null) {
             const { localX, localZ } = monumentFlagSpot(
               tile.index,
@@ -1267,6 +1542,15 @@ function Towns({
           // A low bungalow under a wide thatch roof, beside the parasol.
           building(0.2, 0.36, 0.14, 0.26, 0.1, 0.14);
         } else if (level >= 1 && level <= 3) {
+          if (owner != null && !hosting) {
+            const rise = growing
+              ? growthEase(
+                  THREE.MathUtils.clamp(growing.progress / GROWTH_SPAN, 0, 1),
+                )
+              : 1;
+            if (rise > 0)
+              pennant(-1, roofColor, rise * (level === 3 ? 1.65 : 1.32), true);
+          }
           if (vietnam) {
             if (level === 1) {
               smallHouse(0, 1, 1);
@@ -1292,6 +1576,8 @@ function Towns({
           building(0.36, 0.12, 0.3);
         }
       }
+      patios.current.count = patioCount;
+      trees.current.count = treeCount;
       walls.current.count = count;
       roofs.current.count = roofCount;
       windows.current.count = windowCount;
@@ -1299,6 +1585,8 @@ function Towns({
       styles.finish();
       houseBodies.current.count = houseTrims.current.count = houseCount;
       for (const object of [
+        patios.current,
+        trees.current,
         walls.current,
         roofs.current,
         windows.current,
@@ -1347,6 +1635,20 @@ function Towns({
         </mesh>
       ))}
       <instancedMesh
+        ref={patios}
+        geometry={garden.paving}
+        args={[undefined, undefined, 48]}
+      >
+        <Surface vertexColors illuminated roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh
+        ref={trees}
+        geometry={garden.tree}
+        args={[undefined, undefined, 48]}
+      >
+        <Surface vertexColors illuminated roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh
         ref={houseBodies}
         geometry={house.body}
         args={[undefined, undefined, HOUSE_CAPACITY]}
@@ -1360,7 +1662,13 @@ function Towns({
         args={[undefined, undefined, HOUSE_CAPACITY]}
         castShadow
       >
-        <Surface illuminated vertexColors roughness={0.75} />
+        <Surface
+          ownershipInk
+          roof={vietnam ? "hoiAn" : "gable"}
+          illuminated
+          vertexColors
+          roughness={0.75}
+        />
       </instancedMesh>
       <instancedMesh ref={walls} args={[undefined, undefined, 192]} castShadow>
         <boxGeometry />
@@ -1371,7 +1679,7 @@ function Towns({
         args={[roofGeometry, undefined, 256]}
         castShadow
       >
-        <Surface roughness={0.8} />
+        <Surface ownershipInk roof="unit" roughness={0.8} />
       </instancedMesh>
       <instancedMesh ref={windows} args={[undefined, undefined, 1280]}>
         <boxGeometry />
@@ -1385,7 +1693,7 @@ function Towns({
         castShadow
       >
         <boxGeometry />
-        <Surface roughness={1} />
+        <Surface ownershipInk roughness={1} />
       </instancedMesh>
     </>
   );
@@ -1393,7 +1701,13 @@ function Towns({
 
 // The parasol keeps its coral canvas on every beach: it says "beach", and the
 // bungalow beside it says who bought it.
-function ResortProps({ boardRule }: { boardRule: BoardRule }) {
+function ResortProps({
+  boardRule,
+  state,
+}: {
+  boardRule: BoardRule;
+  state: PublicState | null;
+}) {
   return (
     <>
       {getBoard(boardRule)
@@ -1407,7 +1721,7 @@ function ResortProps({ boardRule }: { boardRule: BoardRule }) {
           return (
             <BeachUmbrella
               key={tile.index}
-              position={[x, LOT_TOP, z]}
+              position={[x, LOT_TOP + liftAt(state, tile.index), z]}
               scale={0.8}
             />
           );
@@ -1435,11 +1749,13 @@ function unitFrameGeometry(inset: number) {
 
 /** Legal spaces glow in the chooser's colour; the clicked one carries a pin. */
 function PickHighlights({
+  state,
   targets,
   picked,
   color,
   lowGraphics = false,
 }: {
+  state: PublicState | null;
   targets: readonly number[];
   picked: number | null;
   color: string;
@@ -1478,12 +1794,12 @@ function PickHighlights({
     targets.forEach((tile, index) => {
       const [x, z] = tileCenter(tile);
       const [along, depth] = tileSize(tile);
-      transform.position.set(x, LOT_TOP + 0.0045, z);
+      transform.position.set(x, LOT_TOP + liftAt(state, tile) + 0.0045, z);
       transform.rotation.set(-Math.PI / 2, 0, tileRotation(tile));
       transform.scale.set(along - LOT_GAP, depth - LOT_GAP, 1);
       transform.updateMatrix();
       outlines.setMatrixAt(index, transform.matrix);
-      transform.position.y = LOT_TOP + 0.003;
+      transform.position.y = LOT_TOP + liftAt(state, tile) + 0.003;
       transform.updateMatrix();
       glow.setMatrixAt(index, transform.matrix);
     });
@@ -1493,7 +1809,7 @@ function PickHighlights({
     outlines.computeBoundingSphere();
     glow.computeBoundingSphere();
     invalidate();
-  }, [targets, color, transform, fillMaterial, invalidate]);
+  }, [state, targets, color, transform, fillMaterial, invalidate]);
   useFrame((frameState) => {
     const time = frameState.clock.elapsedTime;
     fillMaterial.opacity = staticHighlights
@@ -1526,7 +1842,13 @@ function PickHighlights({
         <meshBasicMaterial color={color} toneMapped={false} />
       </instancedMesh>
       {picked !== null && (
-        <group position={[pinX, LOT_TOP, pinZ]}>
+        <group
+          position={[
+            pinX,
+            LOT_TOP + (picked === null ? 0 : liftAt(state, picked)),
+            pinZ,
+          ]}
+        >
           <group ref={pin}>
             <group position={[0, 0.82, 0]}>
               <mesh
@@ -1590,7 +1912,7 @@ function ShieldMarkers({ state }: { state: PublicState | null }) {
           return (
             <sprite
               key={property.tile}
-              position={[x, LOT_TOP + 0.8, z]}
+              position={[x, LOT_TOP + liftAt(state, property.tile) + 0.8, z]}
               scale={[0.46, 0.52, 1]}
               renderOrder={4}
             >
@@ -1739,7 +2061,11 @@ function FestivalMarkers({
       const z = buntingZ(tile);
       for (const side of [-1, 1]) {
         const [x, worldZ] = tilePoint(tile, side * BUNTING_HALF, z);
-        transform.position.set(x, LOT_TOP + BUNTING_HEIGHT / 2, worldZ);
+        transform.position.set(
+          x,
+          LOT_TOP + liftAt(state, tile) + BUNTING_HEIGHT / 2,
+          worldZ,
+        );
         transform.rotation.set(0, 0, 0);
         transform.scale.set(1, BUNTING_HEIGHT, 1);
         transform.updateMatrix();
@@ -1750,7 +2076,7 @@ function FestivalMarkers({
         const [x, worldZ] = tilePoint(tile, (side * BUNTING_HALF) / 2, z);
         transform.position.set(
           x,
-          LOT_TOP + BUNTING_HEIGHT - BUNTING_SAG / 2,
+          LOT_TOP + liftAt(state, tile) + BUNTING_HEIGHT - BUNTING_SAG / 2,
           worldZ,
         );
         transform.rotation.set(
@@ -1768,7 +2094,11 @@ function FestivalMarkers({
           (flag * BUNTING_HALF * 1.72) / (BUNTING_FLAGS - 1);
         const [x, worldZ] = tilePoint(tile, along, z);
         const drop = BUNTING_SAG * (1 - Math.abs(along) / BUNTING_HALF);
-        transform.position.set(x, LOT_TOP + BUNTING_HEIGHT - drop, worldZ);
+        transform.position.set(
+          x,
+          LOT_TOP + liftAt(state, tile) + BUNTING_HEIGHT - drop,
+          worldZ,
+        );
         transform.rotation.set(0, angle, 0);
         transform.scale.set(0.085, 0.11, 1);
         transform.updateMatrix();
@@ -1787,7 +2117,7 @@ function FestivalMarkers({
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
-  }, [festivals, transform, color]);
+  }, [state, festivals, transform, color]);
   return (
     <>
       <instancedMesh ref={masts} args={[undefined, undefined, 80]} castShadow>
@@ -1806,33 +2136,43 @@ function FestivalMarkers({
         <meshBasicMaterial side={THREE.DoubleSide} toneMapped={false} />
       </instancedMesh>
       {vietnam && guest !== undefined && guest !== concert?.tile && (
-        <ConcertHost
-          color={buildingColor(
-            guest,
-            state ? getProperty(state, guest)?.owner : null,
-            state?.config,
-          )}
-          empty={!state || !getProperty(state, guest)?.level}
-          tile={guest}
-          multiplier={2}
-          animated={animated}
-        />
+        <group position-y={liftAt(state, guest)}>
+          <ConcertHost
+            color={buildingColor(
+              guest,
+              state ? getProperty(state, guest)?.owner : null,
+              state?.config,
+            )}
+            empty={!state || !getProperty(state, guest)?.level}
+            tile={guest}
+            multiplier={2}
+            animated={animated}
+          />
+        </group>
       )}
       {concert ? (
-        <ConcertHost
-          color={buildingColor(
-            concert.tile,
-            state ? getProperty(state, concert.tile)?.owner : null,
-            state?.config,
-          )}
-          empty={!state || !getProperty(state, concert.tile)?.level}
-          tile={concert.tile}
-          multiplier={concert.multiplier}
-          animated={animated}
-        />
+        <group position-y={liftAt(state, concert.tile)}>
+          <ConcertHost
+            color={buildingColor(
+              concert.tile,
+              state ? getProperty(state, concert.tile)?.owner : null,
+              state?.config,
+            )}
+            empty={!state || !getProperty(state, concert.tile)?.level}
+            tile={concert.tile}
+            multiplier={concert.multiplier}
+            animated={animated}
+          />
+        </group>
       ) : (
         hostSpot && (
-          <group position={[hostSpot[0], LOT_TOP, hostSpot[1]]}>
+          <group
+            position={[
+              hostSpot[0],
+              LOT_TOP + (hostTile === null ? 0 : liftAt(state, hostTile)),
+              hostSpot[1],
+            ]}
+          >
             <FestivalBeams />
           </group>
         )
@@ -1930,7 +2270,24 @@ function Die({
   position: readonly [number, number, number];
 }) {
   const pips = useRef<THREE.InstancedMesh>(null);
-  const pipColor = useSettings().boardMap === "vietnam" ? "#ffd34d" : "#fffaf0";
+  const { tetTheme = true, boardMap } = useSettings();
+  const blossom = useMemo(() => {
+    const shape = new THREE.Shape();
+    for (let i = 0; i <= 40; i++) {
+      const angle = (i * Math.PI) / 20,
+        r = 0.049 + 0.009 * Math.sin(5 * angle);
+      const x = Math.cos(angle) * r,
+        y = Math.sin(angle) * r;
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    return shape;
+  }, []);
+  const pipColor = tetTheme
+    ? "#ffdf65"
+    : boardMap === "vietnam"
+      ? "#ffd34d"
+      : "#fffaf0";
   useEffect(() => {
     const mesh = pips.current;
     if (!mesh) return;
@@ -1964,7 +2321,11 @@ function Die({
         />
       </mesh>
       <instancedMesh ref={pips} args={[undefined, undefined, 21]}>
-        <circleGeometry args={[0.05, 14]} />
+        {tetTheme ? (
+          <shapeGeometry args={[blossom]} />
+        ) : (
+          <circleGeometry args={[0.05, 14]} />
+        )}
         <meshBasicMaterial color={pipColor} toneMapped={false} />
       </instancedMesh>
     </group>
@@ -1973,6 +2334,7 @@ function Die({
 
 function Pawn({
   leader,
+  streak,
   poor,
   stars,
   flood,
@@ -1997,6 +2359,7 @@ function Pawn({
   expression?: number;
   look?: number;
   leader: boolean;
+  streak: boolean;
   poor: boolean;
   stars: number;
   flood: boolean;
@@ -2075,8 +2438,17 @@ function Pawn({
     <group ref={groupRef} position={pawnPosition(seat, 0)}>
       <PartyPawn
         seat={seat}
-        flood={flood}
-        leader={leader}
+        flood={flood && !jailed}
+        leader={leader && !jailed}
+        streak={streak && !jailed}
+        animated={animated}
+        color={color}
+        height={
+          (SIDE_STEPS === 8 ? PAWN_SCALE : 0.56) *
+          (useGlb
+            ? (glbEntry?.targetHeight ?? 0.85) + (glbEntry?.offsetY ?? 0.048)
+            : 0.93)
+        }
         poor={poor && !jailed}
         stars={stars}
       >
@@ -2375,53 +2747,6 @@ function HeldCards({ state, card }: { state: PublicState; card: KeepCard }) {
  * Who pays whom. `null` is the bank, unless `tile` is set: property money
  * moves between a player and that lot, not through the bank.
  */
-type CashTransfer = {
-  from: Seat | null;
-  to: Seat | null;
-  amount: number;
-  tile?: number;
-};
-
-function cashTransfer(event: GameEvent): CashTransfer | null {
-  switch (event.type) {
-    case "SalaryPaid":
-      return { from: null, to: event.seat, amount: event.amount };
-    case "PropertySold":
-      return {
-        from: null,
-        to: event.seat,
-        amount: event.amount,
-        tile: event.tile,
-      };
-    case "RentPaid":
-      return {
-        from: event.seat,
-        to: event.owner,
-        tile: event.tile,
-        amount: event.amount,
-      };
-    case "MoneyTransferred":
-      return { from: event.from, to: event.to, amount: event.amount };
-    case "BoughtOut":
-      return {
-        from: event.seat,
-        to: event.previousOwner,
-        tile: event.tile,
-        amount: event.amount,
-      };
-    case "PropertyBought":
-    case "PropertyUpgraded":
-      return {
-        from: event.seat,
-        to: null,
-        amount: event.amount,
-        tile: event.tile,
-      };
-    default:
-      return null;
-  }
-}
-
 /** The DOM interface zoom set by CSS media steps on large screens. */
 function interfaceZoom() {
   const value = Number.parseFloat(
@@ -2433,12 +2758,25 @@ function interfaceZoom() {
 function SceneContent(
   props: BoardProps & { quality: number; onQuality: (level: number) => void },
 ) {
-  const { boardMap, lighting, boardTheme: setting } = useSettings();
-  const night = nightAt(lighting, props.state?.round);
+  const {
+    boardMap,
+    lighting,
+    boardTheme: setting,
+    tetTheme = true,
+  } = useSettings();
+  const night = nightAt(
+    lighting,
+    props.state?.round,
+    tetTheme && props.state?.worldEvent?.midnight,
+  );
   const sky = skyFor(props.state);
-  const season = seasonFor(props.state?.round);
+  const season = boardSeason(props.state);
   const wet = sky === "rain" || sky === "storm";
-  const climate = useMemo(() => ({ season, sky, night }), [season, sky, night]);
+  const coverage = roofSnow(props.state?.round, season);
+  const climate = useMemo(
+    () => ({ season, sky, night, coverage }),
+    [season, sky, night, coverage],
+  );
   const { reducedMotion, busy } = useDirector();
   const { state, preview, zoom = 1, pan, onRollAnchor, onBoardHitTest } = props;
   const leader = useMemo(() => {
@@ -2542,19 +2880,22 @@ function SceneContent(
       (celebration !== "danang" && celebration !== "victory")
     )
       return;
-    const timers = [0, 1250, 2500, 3750].map((delay, i) =>
-      setTimeout(
-        () =>
-          fireworks.current?.(
-            celebration === "danang" ? (site ?? 0) : i * SIDE_STEPS,
-          ),
-        delay,
-      ),
+    const timers = (props.lowGraphics ? [0] : [0, 1250, 2500, 3750]).map(
+      (delay, i) =>
+        setTimeout(
+          () =>
+            fireworks.current?.(
+              celebration === "danang" ? (site ?? 0) : i * SIDE_STEPS,
+            ),
+          delay,
+        ),
     );
     return () => {
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [celebration, site, reducedMotion]);
+  }, [celebration, site, reducedMotion, props.lowGraphics]);
+  const boardView = useRef<THREE.Group>(null);
+  const suitcase = useRef<THREE.Group>(null);
   const pawns = useRef<(THREE.Group | null)[]>([]);
   const diceFx = useRef<THREE.InstancedMesh>(null);
   const dice = useRef<(THREE.Group | null)[]>([]);
@@ -2676,6 +3017,11 @@ function SceneContent(
     let flightSeat: Seat | null = null;
     let trip = 0;
     function clearTrip() {
+      if (boardView.current) {
+        boardView.current.position.set(0, 0, 0);
+        boardView.current.scale.setScalar(1);
+      }
+      if (suitcase.current) suitcase.current.visible = false;
       trip++;
       flightSeat = null;
       if (plane.current) plane.current.visible = false;
@@ -2704,7 +3050,11 @@ function SceneContent(
       sprite.visible = true;
     }
     function paintDice(seat: Seat | null) {
-      const color = seat == null ? DICE_DEFAULT_COLOR : PLAYER_COLORS[seat];
+      const color = tetTheme
+        ? "#bd1126"
+        : seat == null
+          ? DICE_DEFAULT_COLOR
+          : PLAYER_COLORS[seat];
       for (const material of diceMaterials.current) {
         if (!material) continue;
         material.color.set(color).lerp(new THREE.Color("#ffffff"), 0.045);
@@ -3008,6 +3358,54 @@ function SceneContent(
           snap(context.next);
           return;
         }
+        if (
+          event.type === "GameOver" &&
+          event.kind === "line-monopoly" &&
+          boardView.current &&
+          context.next.config.partyEffects !== false
+        ) {
+          const view = boardView.current;
+          const line = [0, 1, 2, 3]
+            .map((i) => sideLots(context.next, i * SIDE_STEPS))
+            .find(
+              (row) => row.length && row.every((l) => l.owner === event.winner),
+            );
+          if (line) {
+            const [x, z] = tileCenter(line[Math.floor(line.length / 2)].tile);
+            const target = new THREE.Vector3(x, 0, z).applyQuaternion(
+              view.quaternion,
+            );
+            const zoom = { amount: 0 };
+            await play(
+              (tl) => {
+                line.forEach((p, i) => {
+                  tl.call(() => fireworks.current?.(p.tile), [], i * 0.135);
+                });
+                tl.to(
+                  zoom,
+                  {
+                    amount: props.lowGraphics ? 0 : 0.095,
+                    duration: 0.82,
+                    repeat: 1,
+                    yoyo: true,
+                    ease: "sine.inOut",
+                    onUpdate: () => {
+                      view.scale.setScalar(1 + zoom.amount);
+                      view.position
+                        .copy(target)
+                        .multiplyScalar(-zoom.amount * 1.8);
+                    },
+                  },
+                  0,
+                );
+              },
+              context,
+              "elapsed",
+            );
+            view.scale.setScalar(1);
+            view.position.set(0, 0, 0);
+          }
+        }
         if (event.type === "TravelOptionChanged" && !event.available)
           flightSeat = event.seat;
         if (event.type === "DiceRolled") flightSeat = null;
@@ -3019,7 +3417,19 @@ function SceneContent(
           (getProperty(context.next, event.tile)?.level ?? 0) >= 4
         )
           fireworks.current?.(event.tile);
-        if (!(await animateCash(cashTransfer(event), context))) return;
+        if (
+          event.type === "RentPaid" &&
+          !props.lowGraphics &&
+          context.next.config.partyEffects !== false
+        ) {
+          await play(
+            (tl) => {
+              tl.set({}, {}, DECISION_TIMING.moneyAnimation / 1000);
+            },
+            context,
+            "elapsed",
+          );
+        } else if (!(await animateCash(cashTransfer(event), context))) return;
         // The outline of the space ahead stays through the walk and the
         // decision that opens there; any later event clears it.
         if (
@@ -3270,6 +3680,40 @@ function SceneContent(
             pawn.position.set(x, y, z);
             pawn.visible = true;
             invalidate();
+          } else if (flooded(context.previous) && !before?.onIsland) {
+            const count = Math.max(1, Math.abs(steps));
+            const points = [pawn.position.clone()];
+            let salaryAt = 0;
+            for (let i = 1; i <= count; i++) {
+              const last = i === count;
+              const tile = last
+                ? event.position
+                : (((from + i * Math.sign(steps)) % length) + length) % length;
+              const position = last
+                ? pawnPosition(event.seat, tile)
+                : passingPosition(event.seat, tile);
+              points.push(new THREE.Vector3(...position));
+              if (tile === 0 && !salaryAt) salaryAt = i;
+            }
+            const route = new THREE.CatmullRomCurve3(points);
+            const duration =
+              Math.min(
+                count * DECISION_TIMING.stepAnimation,
+                DECISION_TIMING.walkAnimation,
+              ) / 1000;
+            const progress = { value: 0 };
+            await play((timeline) => {
+              timeline.to(progress, {
+                value: 1,
+                duration,
+                ease: "none",
+                onUpdate: () => {
+                  route.getPoint(progress.value, pawn.position);
+                },
+              });
+              if (salaryAt)
+                timeline.call(paySalary, [], (duration * salaryAt) / count);
+            }, context);
           } else
             await play((timeline) => {
               if (steps === 0) {
@@ -3409,16 +3853,49 @@ function SceneContent(
                   0,
                 );
               }
+              const duration = DECISION_TIMING.islandAnimation / 1000;
+              const bag = suitcase.current;
+              const owner = context.previous?.players.find(
+                (p) => p.seat === event.seat,
+              );
+              const collapse: Growth = {
+                tile: -1,
+                progress: 0,
+                collapse: owner?.properties,
+              };
+              if (bag) bag.visible = true;
+              const offset = new THREE.Vector3(0.29, 0.2, 0);
+              const exit = new THREE.Vector3(bx, 0, bz)
+                .normalize()
+                .multiplyScalar(3.3);
               timeline.to(
-                pawn.scale,
+                collapse,
                 {
-                  y: 0,
-                  x: 0.1,
-                  z: 0.1,
-                  duration: 0.45,
-                  ease: "power2.in",
+                  progress: 1,
+                  duration,
+                  ease: "none",
+                  onUpdate: () => {
+                    const f = collapse.progress;
+                    pawn.position.set(
+                      bx + exit.x * f,
+                      ROAD_TOP + 0.09 * Math.abs(Math.sin(f * 17)),
+                      bz + exit.z * f,
+                    );
+                    bag?.position.copy(pawn.position).add(offset);
+                    if (context.previous && collapse.collapse?.length)
+                      towns.current?.draw(context.previous, collapse);
+                  },
+                  onComplete: () => {
+                    if (bag) bag.visible = false;
+                    towns.current?.draw(context.next, null);
+                  },
                 },
                 0,
+              );
+              timeline.to(
+                pawn.scale,
+                { x: 0, y: 0, z: 0, duration: duration * 0.3 },
+                duration * 0.7,
               );
             }, context);
           } else if (patrol.current && boardMap === "vietnam") {
@@ -3736,7 +4213,10 @@ function SceneContent(
             DECISION_TIMING.propertyAnimation / 1000,
             context,
           );
-        } else if (event.type === "PowerCut") {
+        } else if (
+          event.type === "PowerCut" ||
+          (event.type === "TileSilenced" && event.untilRound > 0)
+        ) {
           await flash(
             event.tile,
             "#24435a",
@@ -3768,6 +4248,7 @@ function SceneContent(
     });
   }, [
     boardMap,
+    tetTheme,
     preview,
     invalidate,
     growth,
@@ -3830,7 +4311,11 @@ function SceneContent(
         castShadow={!props.lowGraphics}
         ref={sun}
         shadow-autoUpdate={false}
-        shadow-mapSize={props.quality > 0 ? [1024, 1024] : [2048, 2048]}
+        shadow-mapSize={
+          props.quality > 0 || (size.height <= 500 && size.width <= 900)
+            ? [1024, 1024]
+            : [2048, 2048]
+        }
         shadow-camera-left={-9}
         shadow-camera-right={9}
         shadow-camera-top={9}
@@ -3839,7 +4324,36 @@ function SceneContent(
         shadow-radius={3}
       />
       <Climate.Provider value={climate}>
-        <group name="board-user-view" quaternion={rotation}>
+        <group ref={boardView} name="board-user-view" quaternion={rotation}>
+          {!preview && (
+            <group ref={suitcase} visible={false}>
+              <Mini kind="case" />
+            </group>
+          )}
+          {!preview &&
+            state &&
+            !reducedMotion &&
+            !props.lowGraphics &&
+            state.config.partyEffects !== false && (
+              <MoneyMoments
+                pawns={pawns}
+                leader={leader}
+                small={size.height < 520}
+              />
+            )}
+          {ambient && !preview && boardMap === "vietnam" && (
+            <StreetLife
+              wet={wet}
+              night={night}
+              flood={flooded(state)}
+              small={size.height < 520}
+              parade={
+                celebration === "lion" ||
+                celebration === "tet" ||
+                (tetTheme && season === "spring")
+              }
+            />
+          )}
           {!preview && season !== "summer" && (
             <SeasonalParticles
               season={season}
@@ -3866,6 +4380,8 @@ function SceneContent(
             <SpaceWhale animated={ambient} />
           )}
           <BoardBase
+            flood={flooded(state)}
+            shadows={!props.lowGraphics}
             season={season}
             sky={sky}
             night={night}
@@ -3891,6 +4407,7 @@ function SceneContent(
           <TileFocus {...props} />
           {!preview && props.targets && (
             <PickHighlights
+              state={state}
               key={props.pickKey}
               targets={props.targets}
               picked={
@@ -3917,9 +4434,20 @@ function SceneContent(
               />
             </group>
           </HouseProvider>
-          <ResortProps boardRule={rule} />
+          <ResortProps state={state} boardRule={rule} />
           <FestivalMarkers state={state} animated={ambient} />
           {!preview && <ShieldMarkers state={state} />}
+          {ambient &&
+            state &&
+            state.config.partyEffects !== false &&
+            state.properties
+              .filter(
+                (p) =>
+                  isDisplayedPowerCut(state, p) ||
+                  (state.worldEvent?.kind === "blackout" &&
+                    state.worldEvent.tiles.includes(p.tile)),
+              )
+              .map((p) => <Outage tile={p.tile} key={p.tile} />)}
           {!preview && <PowerCutMarkers state={state} />}
           <Landmarks
             boardRule={rule}
@@ -3933,17 +4461,14 @@ function SceneContent(
           ).map((seat) => (
             <Pawn
               leader={leader === seat}
+              streak={state?.rentRun?.seat === seat && state.rentRun.count >= 3}
               poor={
                 !!state?.players.some(
                   (p) => p.seat === seat && !p.bankrupt && p.cash <= 100000,
                 )
               }
               stars={state?.wanted?.seat === seat ? state.wanted.stars : 0}
-              flood={
-                state?.worldEvent?.kind === "flood" &&
-                state.config.partyEffects !== false &&
-                state.config.vietnamEvents !== false
-              }
+              flood={flooded(state)}
               look={state?.players.find((p) => p.seat === seat)?.character}
               glbId={props.glbIds?.[seat]}
               customGlbSeats={props.customGlbSeats}
@@ -4053,6 +4578,13 @@ function SceneContent(
           {!preview && (
             <>
               <Transit plane={plane} patrol={patrol} />
+              {state && festival && (
+                <EventBorders
+                  state={state}
+                  geometry={destinationOutlines.lot}
+                  animated={!reducedMotion && !props.lowGraphics}
+                />
+              )}
               {hazard &&
                 disasterIcon(hazard.kind) &&
                 hazard.tiles.map((tile) => (
@@ -4065,19 +4597,19 @@ function SceneContent(
                 ))}
               {state?.wanted && (
                 <group position={pawnPosition(0, state.wanted.checkpoint)}>
-                  <Badge icon="🚧" size={0.66} y={0.55} />
+                  <Charm art="gate" size={0.66} y={0.55} />
                 </group>
               )}
               <Fireworks launch={fireworks} />
               {celebration === "victory" &&
                 [0, 1, 2, 3].map((n) => (
                   <group key={n} position={pawnPosition(0, n * SIDE_STEPS)}>
-                    <Badge icon="🇻🇳" y={1.15} />
+                    <VictoryFlag animated={ambient} />
                   </group>
                 ))}
               {celebration === "danang" && site !== undefined && (
                 <group position={pawnPosition(0, site)}>
-                  <Badge icon="🎆" y={1.25} />
+                  <Charm art="danang" y={1.25} />
                 </group>
               )}
             </>
@@ -4135,7 +4667,7 @@ function FrameMonitor() {
 // The projection uses the scene's fixed camera and framing, including user zoom.
 function SaleLabels({
   state,
-  selected,
+  saleSelected,
   onSelect,
   saleSeat,
   saleBlocked,
@@ -4174,11 +4706,15 @@ function SaleLabels({
     >
       {targets.map((tile) => {
         const [x, z] = tilePoint(tile, 0, 0.3);
-        const point = new THREE.Vector3(x, LOT_TOP + 0.08, z)
+        const point = new THREE.Vector3(
+          x,
+          LOT_TOP + liftAt(state, tile) + 0.08,
+          z,
+        )
           .applyQuaternion(rotation)
           .project(camera);
         const amount = money(propertyRefund(state, tile));
-        const chosen = tile === selected;
+        const chosen = saleSelected?.includes(tile) ?? false;
         return (
           <button
             key={tile}
@@ -4211,7 +4747,14 @@ function SaleLabels({
 
 export default function BoardScene(props: BoardProps) {
   const [quality, setQuality] = useState(0);
-  const night = nightAt(useSettings().lighting, props.state?.round);
+  const [failed, setFailed] = useState(false);
+  const failFrame = useCallback(() => setFailed(true), []);
+  const { lighting, tetTheme = true } = useSettings();
+  const night = nightAt(
+    lighting,
+    props.state?.round,
+    tetTheme && props.state?.worldEvent?.midnight,
+  );
   const { t } = useLocale();
   const { reducedMotion } = useDirector();
   const config = props.state?.config ?? props.config;
@@ -4312,6 +4855,7 @@ export default function BoardScene(props: BoardProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  if (failed) throw new Error("WebGL context stopped rendering the board");
   return (
     <section
       ref={layer}
@@ -4342,7 +4886,8 @@ export default function BoardScene(props: BoardProps) {
         dpr={boardDpr(window.devicePixelRatio, quality, !!props.lowGraphics)}
         camera={{ position: [...CAMERA_OFFSET], near: 0.1, far: 100, zoom: 1 }}
         gl={{
-          antialias: true,
+          antialias: !props.lowGraphics,
+          powerPreference: props.lowGraphics ? "default" : "high-performance",
           alpha: true,
           toneMapping: THREE.NeutralToneMapping,
         }}
@@ -4351,6 +4896,7 @@ export default function BoardScene(props: BoardProps) {
           props.onWebGlAvailableChange?.(true);
         }}
       >
+        <BoardFrameGuard key={props.state?.round} onFailure={failFrame} />
         <SceneContent
           {...resolvedProps}
           quality={quality}
@@ -4421,7 +4967,7 @@ function DisasterSite({
         <ringGeometry args={[0.44, 0.51, 24]} />
         <meshBasicMaterial color={color} toneMapped={false} />
       </mesh>
-      <Badge icon={disasterIcon(kind)} size={0.72} y={1.45} />
+      <Charm art={kind} size={0.72} y={1.45} />
       {animate && active && (
         <group ref={burst}>
           {kind === "lightning" ? (

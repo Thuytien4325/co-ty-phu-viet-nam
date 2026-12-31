@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { PublicState, WorldEvent } from "../../shared/engine/index.js";
 import { PLAYER_COLORS } from "./board-display.js";
+import { EventArt, type EventSymbol } from "./EventArt.js";
 import "./PartyShow.css";
 
 export function PartyShow({
@@ -11,8 +12,10 @@ export function PartyShow({
   event: WorldEvent;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  const kind = event.kind;
-  const seat = event.transfers[0]?.seat;
+  // Freeze the original recipients so a balance change cannot restart the show.
+  const initial = useRef({ game, event }).current;
+  const kind = initial.event.kind;
+  const seat = initial.event.transfers[0]?.seat;
   useLayoutEffect(() => {
     const root = el.current;
     if (!root) return;
@@ -36,13 +39,18 @@ export function PartyShow({
         );
     }
     if (kind === "tornado" || kind === "lion")
-      for (const t of event.transfers.length
-        ? event.transfers
-        : game.players.filter((p) => !p.bankrupt && !p.onIsland)) {
+      for (const t of initial.event.transfers.length
+        ? initial.event.transfers
+        : initial.game.players.filter((p) => !p.bankrupt && !p.onIsland)) {
         const dest = card(t.seat)?.getBoundingClientRect();
         if (!dest) continue;
         const item = document.createElement("span");
-        item.textContent = kind === "lion" ? "🧧" : "🌀";
+        const art = document.createElement("img");
+        art.alt = "";
+        art.className = "event-art";
+        art.src =
+          kind === "lion" ? "/art/party/tet.svg" : "/art/party/tornado.svg";
+        item.append(art);
         root.append(item);
         const pos = `translate(${dest.x}px,${dest.y}px)`,
           mid = "translate(48vw,45vh) rotate(720deg)";
@@ -59,33 +67,40 @@ export function PartyShow({
       for (const a of actions) a.cancel();
       for (const item of root.querySelectorAll("span")) item.remove();
     };
-  }, [kind, seat, event.transfers, game.players]);
-  const parade =
+  }, [kind, seat, initial]);
+  const parade: EventSymbol[] =
     kind === "victory"
-      ? ["🇻🇳", "🛵", "🇻🇳", "🏍️", "🇻🇳", "🛵", "🇻🇳"]
+      ? ["victory", "race", "victory", "race", "victory", "race", "victory"]
       : kind === "lion"
-        ? ["🐲", "🧧", "🥁", "🐲", "🧧"]
+        ? ["lion", "tet", "drum", "lion", "tet"]
         : [];
+  if (
+    !event.midnight &&
+    !parade.length &&
+    !["police", "tornado", "danang", "race"].includes(kind)
+  )
+    return null;
   return (
     <div className="party-show" ref={el} data-show={kind} aria-hidden="true">
-      {kind === "police" && "🚔"}
-      {kind === "tornado" && <b>🌪️</b>}
-      {kind === "flood" && (
-        <div className="party-water">🌊　🛶　🌊　🛶　🌊</div>
+      {kind === "police" && <EventArt kind="police" />}
+      {kind === "tornado" && (
+        <b>
+          <EventArt kind="tornado" />
+        </b>
       )}
       {parade.map((icon, i) => (
         <i key={String(i * 37)} style={{ animationDelay: i * 0.2 + "s" }}>
-          {icon}
+          <EventArt kind={icon} />
         </i>
       ))}
-      {(kind === "victory" || kind === "danang") &&
-        [15, 35, 60, 82].map((x, i) => (
+      {(event.midnight || kind === "victory" || kind === "danang") &&
+        (event.midnight ? [12, 88, 19, 81] : [15, 35, 60, 82]).map((x, i) => (
           <em
             key={x}
             style={{
               left: x + "%",
               top: 22 + (i % 2) * 19 + "%",
-              animationDelay: i * 0.44 + "s",
+              animationDelay: (event.midnight ? 3 : 0) + i * 0.44 + "s",
               color: ["#ffea71", "#64ffef", "#ff78b0", "#fff"][i],
             }}
           />
@@ -100,9 +115,10 @@ export function PartyShow({
                   animationDuration: s === seat ? "2.6s" : "3.45s",
                 }}
               >
-                🛵 {game.players.find((p) => p.seat === s)?.name}
+                <EventArt kind="race" />{" "}
+                {game.players.find((p) => p.seat === s)?.name}
               </strong>
-              🏁
+              <EventArt kind="finish" />
             </div>
           ))}
         </div>

@@ -1,31 +1,47 @@
-// A phone can move the world notice to the bottom, outside the header stack.
+// Find the free space between the left-hand seats without measuring the scene.
 export function placeSkill(layer: HTMLElement) {
   const shell = layer.closest(".game-shell");
   if (!shell) return;
-  const controls = shell.querySelectorAll<HTMLElement>(
-    ".game-tools,.match-topbar,.world-notice,.turn-strip",
-  );
+  const cards = shell.querySelectorAll<HTMLElement>(".player-card");
   const place = () => {
-    let bottom = 0;
-    for (const control of controls) {
-      const r = control.getBoundingClientRect();
-      if (r.height && r.top < window.innerHeight / 2)
-        bottom = Math.max(bottom, r.bottom);
+    if (window.innerWidth <= 1050) return;
+    const banner = layer.querySelector<HTMLElement>(".skill-moment-banner");
+    if (!banner) return;
+    const occupied = Array.from(cards)
+      .flatMap((card) => {
+        const box = card.getBoundingClientRect();
+        if (box.left > window.innerWidth / 2) return [];
+        const slot = card.querySelector(".skill-slot")?.getBoundingClientRect();
+        return [
+          {
+            top: Math.min(box.top, slot?.top ?? box.top),
+            bottom: Math.max(box.bottom, slot?.bottom ?? box.bottom),
+          },
+        ];
+      })
+      .sort((a, b) => a.top - b.top);
+    let start = 12,
+      best = 12,
+      space = 0;
+    for (const box of [
+      ...occupied,
+      { top: window.innerHeight, bottom: window.innerHeight },
+    ]) {
+      if (box.top - start > space) {
+        best = start;
+        space = box.top - start;
+      }
+      start = Math.max(start, box.bottom + 12);
     }
-    if (
-      window.matchMedia("(max-width:1050px) and (orientation:portrait)").matches
-    ) {
-      bottom = Math.max(
-        bottom,
-        shell.querySelector(".player-roster")?.getBoundingClientRect().bottom ??
-          0,
-      );
-    }
-    layer.style.setProperty("--skill-top", `${Math.ceil(bottom) + 12}px`);
+    layer.style.setProperty(
+      "--skill-top",
+      Math.round(best + Math.max(0, space - banner.offsetHeight - 12) * 0.28) +
+        "px",
+    );
   };
   place();
   const observer = new ResizeObserver(place);
-  for (const control of controls) observer.observe(control);
+  for (const card of cards) observer.observe(card);
   window.addEventListener("resize", place);
   return () => {
     observer.disconnect();

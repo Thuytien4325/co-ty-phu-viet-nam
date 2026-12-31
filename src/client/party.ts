@@ -1,5 +1,11 @@
 import type { Reaction } from "../shared/protocol/index.js";
 export const partyIcon: Partial<Record<Reaction, string>> = {
+  ufo: "🛸",
+  buffalo: "🐃",
+  bees: "🐝",
+  pit: "🪤",
+  magnet: "🧲",
+  rocket: "🚀",
   slipper: "🩴",
   stink: "💩",
   frog: "🐸",
@@ -22,6 +28,12 @@ export function partyDuration(k: Reaction) {
 }
 
 export const impacts = {
+  ufo: ["🛸", "#80ffe1", "#875bff"],
+  buffalo: ["🐃", "#b37643", "#ffdb89"],
+  bees: ["🐝", "#ffba23", "#ffef92"],
+  pit: ["🪤", "#bf733a", "#fdda98"],
+  magnet: ["🧲", "#ee3944", "#ffd153"],
+  rocket: ["🚀", "#ff592d", "#ffec61"],
   bomb: ["💥", "#ff6827", "#ffe164"],
   egg: ["🍳", "#ffbf12", "#fffdee"],
   tomato: ["🍅", "#f72e35", "#ff8050"],
@@ -40,3 +52,20 @@ export const impacts = {
   shield: ["🛡️", "#00cef5", "#a3fffc"],
 } satisfies Record<Reaction, [string, string, string]>;
 export type PartyImpact = { kind: Reaction; reduced: boolean; at: number };
+
+export function impactArt(k: Reaction) {
+  switch (k) {
+    case "bomb":
+    case "brick":
+    case "slipper":
+      return "stars";
+    case "kiss":
+      return "heart";
+    case "bolt":
+      return "lightning";
+    case "ice":
+      return "hail";
+    default:
+      return k;
+  }
+}
