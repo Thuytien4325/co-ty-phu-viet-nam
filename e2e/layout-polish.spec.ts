@@ -348,7 +348,10 @@ async function dismissMatchIntros(page: Page) {
     ".start-order-dialog .start-order-continue",
   );
   if (await startContinue.isVisible().catch(() => false)) {
-    await startContinue.click();
+    // The countdown can dismiss the dialog between the visibility check and click.
+    await startContinue.click({ timeout: 2000 }).catch(async (error) => {
+      if (await startContinue.isVisible()) throw error;
+    });
   }
 }
 

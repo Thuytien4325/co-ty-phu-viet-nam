@@ -5234,3 +5234,19 @@ dialog .world-notice {
     flex-shrink: 0;
   }
 }
+
+@media (min-width: 1051px) and (max-height: 790px) {
+  .welcome-grid .welcome-copy {
+    padding-block: 10px;
+  }
+  .welcome-copy .theme-choice {
+    margin-block: 4px;
+    padding-block: 2px;
+  }
+  .welcome-copy .welcome-intro {
+    margin-block: 4px 8px;
+  }
+  .welcome-grid {
+    padding-bottom: 14px;
+  }
+}
