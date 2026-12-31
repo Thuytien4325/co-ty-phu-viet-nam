@@ -3,6 +3,7 @@ import { getBoard } from "../../shared/board/index.js";
 import { tileColor, tileName } from "../ui/board-display.js";
 import { sites } from "../ui/vietnam-sites.js";
 import {
+  BUILDING_BAND,
   buildingBandZ,
   LOT_DEPTH,
   LOT_GAP,
@@ -12,6 +13,7 @@ import {
   visibleFaces,
 } from "./board-layout.js";
 import { monumentFlagSpot } from "./town-layout.js";
+import { courtyard } from "./vietnam-houses.js";
 import { siteGeometry } from "./vietnam-sites.js";
 
 it("builds a named miniature for every Vietnamese property on all layouts", () => {
@@ -107,4 +109,23 @@ it("places monumentFlagSpot inside every lot without overlapping BeachUmbrella o
       setBoardLength(32);
     }
   }
+});
+it("keeps each courtyard inside the building band, clear of names and prices", () => {
+  for (const tet of [true, false])
+    for (const night of [true, false]) {
+      const garden = courtyard(tet, night);
+      for (const mesh of [garden.paving, garden.tree]) {
+        mesh.computeBoundingBox();
+        const bounds = mesh.boundingBox;
+        if (!bounds) throw new Error("Empty garden");
+        expect(Math.max(Math.abs(bounds.min.x), bounds.max.x)).toBeLessThan(
+          (LOT_WIDTH - LOT_GAP) / 2,
+        );
+        expect(Math.max(Math.abs(bounds.min.z), bounds.max.z)).toBeLessThan(
+          BUILDING_BAND / 2,
+        );
+        expect(bounds.min.y).toBeGreaterThanOrEqual(-0.00001);
+        mesh.dispose();
+      }
+    }
 });

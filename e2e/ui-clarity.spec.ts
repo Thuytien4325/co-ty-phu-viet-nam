@@ -1,5 +1,5 @@
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { ruleEconomy } from "../src/shared/board/index.js";
+import { getTile, ruleEconomy } from "../src/shared/board/index.js";
 import {
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -179,6 +179,19 @@ async function decisionRoom(
   });
   return {
     intents,
+    chat(seat: number, text: string) {
+      if (!socket) throw new Error("Expected fixture socket");
+      socket.send(
+        JSON.stringify({
+          type: "chat",
+          id: `line-${seat}`,
+          seat,
+          name: names[seat],
+          text,
+          mine: seat === 0,
+        }),
+      );
+    },
     send(events: GameEvent[]) {
       if (!socket) throw new Error("Expected fixture socket");
       const fromSeq = seq + 1;
@@ -979,6 +992,8 @@ test("own and opponent cards and taxes keep readable holds and cancel on recover
     document.dispatchEvent(new Event("visibilitychange")),
   );
   await expect(page.locator(".chance-dialog")).toHaveCount(0);
+  // Timing assertions are complete. Let React reveal the lazy pause menu.
+  await page.clock.resume();
   await page.getByRole("button", { name: "Menu pause", exact: true }).click();
   await page.getByRole("button", { name: "Réglages", exact: true }).click();
   await page
@@ -1000,4 +1015,137 @@ test("own and opponent cards and taxes keep readable holds and cancel on recover
   await expect(page.locator(".chance-impact")).toContainText("100 k");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator(".chance-dialog")).toHaveCount(0);
+});
+
+test("rent locks stay in one row clear of chat", async ({ page }) => {
+  await page.setViewportSize({ width: 1783, height: 936 });
+  await decisionRoom(
+    page,
+    2_000_000,
+    (state) => {
+      const tiles = state.properties
+        .filter(
+          (p) => p.tile !== 1 && getTile(p.tile, state.config)?.kind === "city",
+        )
+        .slice(0, 10)
+        .map((p) => p.tile);
+      return {
+        ...state,
+        players: state.players.map((p) =>
+          p.seat === 3 ? { ...p, properties: tiles, cash: 1_183_000 } : p,
+        ),
+        properties: state.properties.map((p) =>
+          tiles.includes(p.tile)
+            ? { ...p, owner: 3, silencedUntilRound: state.round + 1 }
+            : p,
+        ),
+      };
+    },
+    ["Camille", "Milo", "Nova", "Atlas"],
+  );
+  await page
+    .getByRole("button", { name: "Réduire le choix", exact: true })
+    .click();
+  const card = page.locator('.player-card[data-seat="3"]');
+  const pill = card.locator(".player-status-pill");
+  await expect(pill).toHaveCount(1);
+  await expect(pill).toContainText("10 cases");
+  const chat = page.locator('.room-chat[data-game="true"]');
+  await expect(chat).toBeVisible();
+  await expect
+    .poll(async () => {
+      const a = await card.boundingBox(),
+        b = await chat.boundingBox();
+      return a && b ? a.y - b.y - b.height : -1;
+    })
+    .toBeGreaterThan(5);
+  await pill.click();
+  await expect(card.locator(".status-details li li:visible")).toHaveCount(10);
+  await page.keyboard.press("Escape");
+  await expect(card.locator(".status-details")).toBeHidden();
+});
+
+test("landscape phone keeps four chat previews away from players and controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  const room = await decisionRoom(page, 2_000_000, undefined, [
+    "Camille",
+    "Milo",
+    "Nova",
+    "Atlas",
+  ]);
+  await page
+    .getByRole("button", { name: "Réduire le choix", exact: true })
+    .click();
+  for (let seat = 0; seat < 4; seat++)
+    room.chat(
+      seat,
+      "La prochaine ville est pour moi ! Qui veut acheter cette maison ?",
+    );
+  await expect(page.locator(".player-speech")).toHaveCount(4);
+  for (const width of [667, 568, 844]) {
+    await page.setViewportSize({
+      width,
+      height: width === 568 ? 320 : width === 667 ? 375 : 390,
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const boxes = (query: string) =>
+            Array.from(document.querySelectorAll(query), (e) =>
+              e.getBoundingClientRect(),
+            );
+          const bubbles = boxes(".player-speech");
+          const hud = boxes(
+            ".player-card,.game-tools,.chat-trigger,.board-stage,.weather-label,.frame-monitor",
+          );
+          return (
+            bubbles.length === 4 &&
+            bubbles.every(
+              (b, i) =>
+                b.top >= 0 &&
+                b.bottom <= innerHeight &&
+                b.width > 0 &&
+                [...hud, ...bubbles.slice(0, i)].every(
+                  (r) =>
+                    b.right <= r.left ||
+                    b.left >= r.right ||
+                    b.bottom <= r.top ||
+                    b.top >= r.bottom,
+                ),
+            )
+          );
+        }),
+      )
+      .toBe(true);
+  }
+});
+
+test("landscape phone keeps release choices and confirmation in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 280 });
+  await decisionRoom(page, 2_000_000, islandDecision, [
+    "Camille",
+    "Milo",
+    "Nova",
+    "Atlas",
+  ]);
+  const dialog = page.locator('.decision-popup[data-kind="island"][open]');
+  await expect(dialog).toBeVisible();
+  for (const size of [
+    { width: 844, height: 280 },
+    { width: 568, height: 320 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 0.99 });
+    const choices = dialog.locator(".decision-other-choices button");
+    await expect(choices).toHaveCount(3);
+    for (const button of await choices.all())
+      await expect(button).toBeInViewport({ ratio: 0.99 });
+    await expect(dialog.locator(".decision-confirm")).toBeInViewport({
+      ratio: 0.99,
+    });
+  }
 });

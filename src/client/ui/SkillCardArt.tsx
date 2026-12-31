@@ -11,6 +11,9 @@ const CARD_BG = [
   "#dbeafe",
   "#ccfbf1",
   "#f1f5f9",
+  "#ffebcf",
+  "#e1ebfe",
+  "#d2f4f2",
 ] as const;
 
 export function SkillCardArt({ index }: { index: number }) {
@@ -269,6 +272,48 @@ export function SkillCardArt({ index }: { index: number }) {
             d="M38 23L40 28L45 30L40 32L38 37L36 32L31 30L36 28Z"
             fill="#eab308"
           />
+        </>
+      ) : index === 12 ? (
+        <>
+          <path stroke="#553544" strokeWidth="5" d="M33 24L40 8" />
+          <path fill="#db864c" d="M16 20h32l-5 35H21z" />
+          <path stroke="#ffffff" strokeWidth="6" d="M13 20h38" />
+          {[26, 33, 40].map((x) => (
+            <circle key={x} cx={x} cy="46" r="3" fill="#593037" />
+          ))}
+        </>
+      ) : index === 13 ? (
+        <>
+          <path
+            fill="#ffb947"
+            stroke="#773e20"
+            strokeWidth="2"
+            d="M20 35L12 14Q14 6 21 11L31 29L41 10Q50 7 49 16L41 33Q52 33 47 48Q42 59 27 54Q10 49 15 35Z"
+          />
+          <path
+            stroke="#773e20"
+            strokeWidth="3"
+            fill="none"
+            d="M15 35Q29 27 34 39L25 44M40 33L38 40"
+          />
+        </>
+      ) : index === 14 ? (
+        <>
+          <circle
+            cx="27"
+            cy="37"
+            r="17"
+            fill="none"
+            stroke="#135869"
+            strokeWidth="7"
+          />
+          <path
+            stroke="#df4c2a"
+            strokeLinecap="round"
+            strokeWidth="5"
+            d="M48 33V9M39 18l9-9 9 9"
+          />
+          <path stroke="#19879d" strokeWidth="3" d="M27 21v32M11 37h32" />
         </>
       ) : (
         // 11: Gia ngheo (empty pocket / patched coin 10k)

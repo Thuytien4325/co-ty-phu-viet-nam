@@ -488,11 +488,19 @@ test("room lobby board fills its preview across desktop sizes", async ({
         );
       };
       const brand = left(".topbar .brand");
-      return [".room-lobby", ".lobby-connection", ".lobby-footer"].map(
-        (selector) => Math.abs(left(selector) - brand),
+      return [".room-lobby", ".lobby-footer"].map((selector) =>
+        Math.abs(left(selector) - brand),
       );
     });
     for (const offset of alignment) expect(offset).toBeLessThan(2);
+    const status = await page
+      .locator(".room-heading .lobby-connection")
+      .boundingBox();
+    if (!status) throw new Error("Expected room connection status");
+    expect(status.x).toBeGreaterThan(controls.x);
+    expect(status.x + status.width).toBeLessThan(controls.x + controls.width);
+    expect(status.y).toBeGreaterThan(controls.y);
+    expect(status.y + status.height).toBeLessThan(controls.y + controls.height);
     await page.screenshot({
       path: `.local/verification/lobby-board-${size.width}.png`,
       fullPage: true,
@@ -2458,7 +2466,7 @@ for (const locale of ["fr", "en"] as const) {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(65);
     const detail = page.locator(".luck-card-dialog");
     const closeCard = detail.locator(".luck-card-close");
     const backToCards = detail.locator(".luck-card-back");
@@ -2512,7 +2520,7 @@ for (const locale of ["fr", "en"] as const) {
     await helpTrigger.click();
     await expect(help).toBeVisible();
     await expect(detail).not.toBeVisible();
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(65);
     const search = catalogue.getByRole("searchbox");
     await search.fill("crush");
     await expect(catalogue.locator(".luck-card-button")).toHaveCount(1);
@@ -2521,7 +2529,7 @@ for (const locale of ["fr", "en"] as const) {
     await lastCard.click();
     await expect(
       detail.getByRole("heading", {
-        name: locale === "fr" ? "Bonne voyante" : "Accurate Fortune Teller",
+        name: locale === "fr" ? "Colis piégé" : "Cash on Delivery",
         exact: true,
       }),
     ).toBeVisible();
@@ -2576,7 +2584,7 @@ for (const startLandingBonus of [undefined, true]) {
       .click();
     const help = page.locator(".help-dialog");
     const catalogue = help.locator(".help-cards");
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(65);
     const detail = page.locator(".luck-card-dialog");
     await catalogue
       .locator(".luck-card-button")

@@ -120,6 +120,10 @@ async function switchToVietnamese(page: Page) {
   await page.locator(".personal-settings-trigger").click();
   const dialog = page.locator(".pause-dialog");
   await expect(dialog).toBeVisible();
+  const general = dialog.getByRole("tab", {
+    name: /^(Général|General|Chung)$/,
+  });
+  if (await general.isVisible()) await general.click();
   await dialog.getByLabel(/^(Langue|Language|Ngôn ngữ)$/).selectOption("vi");
   await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
@@ -344,7 +348,10 @@ async function dismissMatchIntros(page: Page) {
     ".start-order-dialog .start-order-continue",
   );
   if (await startContinue.isVisible().catch(() => false)) {
-    await startContinue.click();
+    // The countdown can dismiss the dialog between the visibility check and click.
+    await startContinue.click({ timeout: 2000 }).catch(async (error) => {
+      if (await startContinue.isVisible()) throw error;
+    });
   }
 }
 

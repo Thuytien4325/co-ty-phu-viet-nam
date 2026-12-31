@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { getTile } from "../../shared/board/index.js";
 import {
   armedShield,
@@ -17,6 +18,7 @@ export function PlayerStatuses({
   state: PublicState;
   player: PlayerState;
 }) {
+  const id = useId();
   const from = (seat: Seat | undefined) => {
     const name = state.players.find((p) => p.seat === seat)?.name;
     return name === undefined
@@ -36,6 +38,12 @@ export function PlayerStatuses({
       "bad",
       `🍚 ${t("Passe 1 tour", "Skips 1 turn", "Mất 1 lượt")}${from(player.skipNextTurnBy)}`,
     );
+  if (player.rollPenalty === -1)
+    add(
+      "pump",
+      "good",
+      `🚲 +1 ${t("case", "step", "bước")}${from(player.rollPenaltyBy)}`,
+    );
   if ((player.rollPenalty ?? 0) > 0)
     add(
       "roll",
@@ -48,18 +56,22 @@ export function PlayerStatuses({
       "bad",
       `🏷️ +25% ${t("achat", "buy/build", "mua/xây")}${from(player.buySurchargeBy)}`,
     );
-  for (const prop of state.properties)
-    if (
+  const locked = state.properties.filter(
+    (prop) =>
       prop.owner === player.seat &&
       getTile(prop.tile, state.config)?.kind === "city" &&
       prop.silencedUntilRound !== undefined &&
-      state.round < prop.silencedUntilRound
-    )
-      add(
-        `silent-${prop.tile}`,
-        "bad",
-        `🎤 ${t("Sans loyer", "No rent", "Khóa thuê")} · ${tileName(prop.tile, state.config)}`,
-      );
+      state.round < prop.silencedUntilRound,
+  );
+  const lockLabel = t("Sans loyer", "No rent", "Khóa thuê");
+  if (locked.length) {
+    const count = locked.length;
+    const label =
+      count === 1
+        ? tileName(locked[0].tile, state.config)
+        : t(`${count} cases`, `${count} tiles`, `${count} ô`);
+    add("silent", "bad", `🎤 ${lockLabel} · ${label}`);
+  }
   if (player.skillArmed) {
     const shield = armedShield(state, player.seat);
     add(
@@ -94,18 +106,67 @@ export function PlayerStatuses({
       `⏳ ${t(`Recharge ${skillCooldown}m`, `CD ${skillCooldown}r`, `Hồi ${skillCooldown}v`)}`,
     );
   if (!pills.length) return null;
+  const first = pills.find((pill) => pill.tone === "bad") ?? pills[0];
+  const label = t("Effets", "Effects", "Hiệu ứng");
+  const total = pills.length + Math.max(0, locked.length - 1);
   return (
     <div className="player-statuses">
-      {pills.map((pill) => (
-        <span
-          key={pill.key}
-          className="player-status-pill"
-          data-tone={pill.tone}
-          title={pill.text}
-        >
-          {pill.text}
-        </span>
-      ))}
+      <button
+        type="button"
+        className="player-status-pill"
+        data-tone={first.tone}
+        popoverTarget={id}
+        aria-label={`${player.name} · ${label} (${total}) · ${first.text}`}
+      >
+        <span className="status-summary">{first.text}</span>
+        {pills.length > 1 && (
+          <span className="status-more">+{pills.length - 1}</span>
+        )}
+        <span className="status-count">{total}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <section
+        id={id}
+        popover="auto"
+        className="status-details"
+        aria-label={label}
+      >
+        <header>
+          <strong>
+            {player.name} · {label}
+          </strong>
+          <button
+            type="button"
+            popoverTarget={id}
+            popoverTargetAction="hide"
+            aria-label={t("Fermer", "Close", "Đóng")}
+          >
+            ×
+          </button>
+        </header>
+        <ul>
+          {pills.map((pill) => (
+            <li key={pill.key} data-tone={pill.tone}>
+              {pill.key === "silent" ? (
+                <>
+                  <strong>
+                    🎤 {lockLabel} ({locked.length})
+                  </strong>
+                  <ul>
+                    {locked.map((prop) => (
+                      <li key={prop.tile}>
+                        {tileName(prop.tile, state.config)}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                pill.text
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

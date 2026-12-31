@@ -104,6 +104,8 @@ function createRoom(body: Record<string, unknown>): Promise<Response> {
 // Pre-v16 saves predate the Vietnam board and targeted skills.
 function legacyConfig(config: GameState["config"]) {
   const {
+    tetGala: _tet,
+    housePranks: _house,
     skillTargets: _targets,
     copiedShields: _copied,
     trollSkills: _skills,
@@ -308,6 +310,7 @@ describe("Authoritative private rooms", () => {
     expect(state.config.disasterRules).toBe(true);
     expect(state.config.copiedShields).toBe(true);
     expect(state.config.skillTargets).toBe(true);
+    expect(state.config.housePranks).toBe(true);
     inboxes[1].send({ type: "chat", text: "  Chúc cả phòng may mắn!  " });
     const lines = await Promise.all(inboxes.map((i) => i.next("chat")));
     for (const [index, line] of lines.entries())
@@ -403,63 +406,76 @@ describe("Authoritative private rooms", () => {
       "garden",
     );
   });
-  it("lets a player choose whom a skill card hits and keeps it after a reconnect", async () => {
-    const host = await create();
-    const credentials = [
-      host,
-      await join(host.roomCode, "Bo"),
-      await join(host.roomCode, "Cam"),
-    ];
-    const inboxes = await Promise.all(credentials.map((c) => connect(c)));
-    await Promise.all(inboxes.map((inbox) => inbox.next("welcome")));
-    for (const seat of [0, 1, 2])
+  it.each([9, 14])(
+    "lets a player choose whom skill %i hits and keeps it after a reconnect",
+    async (skill) => {
+      const host = await create();
+      const credentials = [
+        host,
+        await join(host.roomCode, "Bo"),
+        await join(host.roomCode, "Cam"),
+      ];
+      const inboxes = await Promise.all(credentials.map((c) => connect(c)));
+      await Promise.all(inboxes.map((inbox) => inbox.next("welcome")));
+      for (const seat of [0, 1, 2])
+        expect(
+          await roomOp(inboxes[seat], `card${seat}`, {
+            type: "character",
+            seat,
+            value: seat,
+            skill,
+          }),
+        ).toBe("ack");
       expect(
-        await roomOp(inboxes[seat], `card${seat}`, {
-          type: "character",
-          seat,
-          value: seat,
-          skill: 9,
-        }),
+        await roomOp(inboxes[0], "start", { type: "start", fillBots: false }),
       ).toBe("ack");
-    expect(
-      await roomOp(inboxes[0], "start", { type: "start", fillBots: false }),
-    ).toBe("ack");
-    const opening = await inboxes[0].next("events");
-    const created = opening.events.find((e) => e.type === "GameCreated");
-    if (created?.type !== "GameCreated") throw new Error("No start");
-    const actor = created.state.activeSeat;
-    const target = [0, 1, 2].filter((seat) => seat !== actor)[1] as Seat;
-    const use = (id: string, action: Action) =>
-      inboxes[actor].send({
-        type: "intent",
-        id,
-        atSeq: opening.toSeq,
-        action,
+      const opening = await inboxes[0].next("events");
+      const created = opening.events.find((e) => e.type === "GameCreated");
+      if (created?.type !== "GameCreated") throw new Error("No start");
+      const actor = created.state.activeSeat;
+      const target = [0, 1, 2].filter((seat) => seat !== actor)[1] as Seat;
+      const use = (id: string, action: Action) =>
+        inboxes[actor].send({
+          type: "intent",
+          id,
+          atSeq: opening.toSeq,
+          action,
+        });
+      use("no-target", { type: "UseSkill" });
+      expect(await inboxes[actor].next("reject")).toMatchObject({
+        id: "no-target",
       });
-    use("no-target", { type: "UseSkill" });
-    expect(await inboxes[actor].next("reject")).toMatchObject({
-      id: "no-target",
-    });
-    use("self", { type: "UseSkill", target: actor });
-    expect(await inboxes[actor].next("reject")).toMatchObject({ id: "self" });
-    use("aimed", { type: "UseSkill", target });
-    const batch = await inboxes[0].next("events");
-    expect(batch.events).toContainEqual(
-      expect.objectContaining({
-        type: "PlayerDebuffed",
-        seat: target,
-        by: actor,
-        skipNextTurn: true,
-      }),
-    );
-    await evictDurableObject(env.GAME_ROOM.getByName(host.roomCode));
-    const again = await connect(host);
-    const { snapshot } = await again.next("welcome");
-    expect(snapshot?.players[target]).toMatchObject({
-      skipNextTurn: true,
-      skipNextTurnBy: actor,
-    });
-  });
+      use("self", { type: "UseSkill", target: actor });
+      expect(await inboxes[actor].next("reject")).toMatchObject({ id: "self" });
+      use("aimed", { type: "UseSkill", target });
+      const batch = await inboxes[0].next("events");
+      expect(batch.events).toContainEqual(
+        expect.objectContaining({
+          type: "PlayerDebuffed",
+          seat: target,
+          by: actor,
+          ...(skill === 9
+            ? { skipNextTurn: true }
+            : { rollPenalty: -1, prankSafeUntil: created.state.round + 2 }),
+        }),
+      );
+      await evictDurableObject(env.GAME_ROOM.getByName(host.roomCode));
+      const again = await connect(host);
+      const { snapshot } = await again.next("welcome");
+      expect(snapshot?.players[target]).toMatchObject(
+        skill === 14
+          ? {
+              rollPenalty: -1,
+              rollPenaltyBy: actor,
+              prankSafeUntil: created.state.round + 2,
+            }
+          : {
+              skipNextTurn: true,
+              skipNextTurnBy: actor,
+            },
+      );
+    },
+  );
   it("limits social messages independently of gameplay commands", async () => {
     const { inboxes } = await startFour();
     for (let i = 0; i < 6; i++) inboxes[1].send({ type: "chat", text: "Chào" });
@@ -496,6 +512,29 @@ describe("Authoritative private rooms", () => {
     expect(created.state.matchDeadline).toBe(
       created.state.startedAt + 200 * 60_000,
     );
+  });
+  it("broadcasts voluntary bankruptcy and persists the next player", async () => {
+    const { credentials, inboxes, state, seq } = await startFour();
+    const seat = state.activeSeat;
+    inboxes[seat].send({
+      type: "intent",
+      id: "declare-loss",
+      atSeq: seq,
+      action: { type: "DeclareBankruptcy" },
+    });
+    for (const inbox of inboxes) {
+      const batch = await eventsWith(inbox, "PlayerBankrupt");
+      const view = batch.events.reduce(applyEvent, state);
+      expect(view.turnOrder).not.toContain(seat);
+      expect(view.pending?.seat).toBe(state.turnOrder[1]);
+      expect(view.players.find((p) => p.seat === seat)).toMatchObject({
+        cash: 0,
+        bankrupt: true,
+      });
+    }
+    await closeInbox(inboxes[seat]);
+    const back = await connect(credentials[seat]);
+    expect((await back.next("welcome")).snapshot?.eliminated).toContain(seat);
   });
   it("persists unlimited settings across reconnect, schedules only decision timers and broadcasts an alarm roll", async () => {
     const response = await createRoom({
@@ -3314,6 +3353,80 @@ describe("Authoritative private rooms", () => {
       expect(lobby.festivalDistribution).toBe("spread");
     },
   );
+  it("accepts a multi-property sale as one intent and rejects invalid batches atomically", async () => {
+    const game = await startFour();
+    const active = game.state.activeSeat;
+    const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
+    await runInDurableObject(stub, (_instance, { storage: { sql } }) => {
+      const saved = JSON.parse(
+        sql
+          .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
+          .toArray()[0].json,
+      ) as GameState;
+      const other = saved.turnOrder[1];
+      sql.exec(
+        "UPDATE state SET json=? WHERE id=1",
+        JSON.stringify({
+          ...saved,
+          phase: "resolve",
+          players: saved.players.map((p) =>
+            p.seat === active
+              ? { ...p, cash: -110000, properties: [1, 2] }
+              : p.seat === other
+                ? { ...p, properties: [3] }
+                : p,
+          ),
+          properties: saved.properties.map((p) =>
+            [1, 2].includes(p.tile)
+              ? { ...p, owner: active }
+              : p.tile === 3
+                ? { ...p, owner: other }
+                : p,
+          ),
+          pending: {
+            kind: "sell",
+            seat: active,
+            targets: [1, 2],
+            creditor: null,
+            deadline: Date.now() + 120000,
+          },
+          resolutionQueue: [{ kind: "finish" }],
+        }),
+      );
+    });
+    await evictDurableObject(stub);
+    const inbox = await connect(game.credentials[active]);
+    const welcome = await inbox.next("welcome");
+    if (!welcome.snapshot) throw Error("Missing snapshot");
+    const sell = (id: string, additional: number[]) => {
+      inbox.send({
+        type: "intent",
+        id,
+        atSeq: welcome.seq,
+        action: { type: "Sell", tile: 1, additional },
+      });
+      return answer(inbox, id);
+    };
+    expect(await sell("duplicate-lot", [1])).toBe("illegal-action");
+    expect(await sell("foreign-lot", [2, 3])).toBe("illegal-action");
+    expect(await sell("auto-sale", [2])).toBe("ack");
+    const batch = await inbox.next("events");
+    expect(
+      batch.events.filter((e) => e.type === "PropertySold").map((e) => e.tile),
+    ).toEqual([1, 2]);
+    const after = batch.events.reduce(applyEvent, welcome.snapshot);
+    expect(after.players[active]).toMatchObject({
+      cash: 10000,
+      properties: [],
+    });
+    expect(after.pending?.kind).not.toBe("sell");
+    await closeInbox(inbox);
+    await evictDurableObject(stub);
+    const again = await connect(game.credentials[active]);
+    expect(
+      (await again.next("welcome")).snapshot?.players[active],
+    ).toMatchObject({ cash: 10000, properties: [] });
+  });
   it.each([13, 14])(
     "keeps version-%i forced-sale behavior after eviction",
     async (version) => {
@@ -3327,6 +3440,7 @@ describe("Authoritative private rooms", () => {
             .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
             .toArray()[0].json,
         ) as GameState;
+        // Recreate the pre-troll lobby rules without newer room markers.
         const {
           activeSkills: _active,
           skillCards: _cards,
@@ -3499,7 +3613,8 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("27");
+    expect(rules).toBe("29");
+    expect(game.state.config.tetGala).toBe(true);
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);

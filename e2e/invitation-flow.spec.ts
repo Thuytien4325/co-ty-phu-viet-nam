@@ -188,7 +188,12 @@ test("Enter joins the normalized invitation once, trims the nickname, and never 
   expect(requests).toEqual([
     {
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Invited player", look: 4, glbId: null },
+      body: {
+        name: "Invited player",
+        look: 4,
+        glbId: null,
+        houseStyle: "auto",
+      },
     },
   ]);
   await expect.poll(() => room.connections.length).toBe(1);
@@ -255,7 +260,7 @@ test("failed invitation joins retain the nickname and target and allow retry", a
   expect(requests).toEqual(
     Array.from({ length: responses.length + 1 }, () => ({
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Retry guest", look: 4, glbId: null },
+      body: { name: "Retry guest", look: 4, glbId: null, houseStyle: "auto" },
     })),
   );
 });
@@ -393,4 +398,32 @@ test("invalid invitation parameters fail upfront in both languages without joini
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await expect(page.getByRole("heading", { name: "New game" })).toBeVisible();
   expect(new URL(page.url()).search).toBe("");
+});
+
+test("retrying 3D preserves the invitation and nickname after WebGL recovers", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, kind: string, options?: unknown) {
+        if (kind.includes("webgl") && !document.body.dataset.graphicsReady)
+          return null;
+        return Reflect.apply(original, this, [kind, options]);
+      },
+    });
+  });
+  await page.goto(`/?room=${invitedRoom}`);
+  const retry = page.locator(".board-recovery button");
+  await expect(retry).toBeVisible({ timeout: 30000 });
+  await page.locator("#player-name").fill("Tete");
+  await page.evaluate(() => {
+    document.body.dataset.graphicsReady = "true";
+  });
+  await retry.click();
+  await expect(
+    page.locator(".welcome-board-preview .canvas-layer"),
+  ).toHaveAttribute("data-scene-ready", "true", { timeout: 60000 });
+  await expect(page.locator("#player-name")).toHaveValue("Tete");
+  await expect(page).toHaveURL(new RegExp(`room=${invitedRoom}$`));
 });

@@ -71,6 +71,21 @@ describe("local settings", () => {
     expect(restored.getSettings().boardTheme).toBeUndefined();
     expect(restored.getSettings().boardMap).toBe("world");
   });
+  it("lights the board at midnight while respecting fixed daytime", async () => {
+    const { nightAt } = await setup();
+    expect(nightAt("auto", 20, true)).toBe(true);
+    expect(nightAt("auto", 20, false)).toBe(false);
+    expect(nightAt("day", 20, true)).toBe(false);
+  });
+
+  it("keeps the Tết decoration preference across reloads", async () => {
+    const store = await setup();
+    store.updateSettings({ tetTheme: false });
+    const reloaded = await setup({ values: Object.fromEntries(store.saved) });
+    expect(reloaded.getSettings().tetTheme).toBe(false);
+    reloaded.updateSettings({ tetTheme: true });
+    expect(reloaded.getSettings().tetTheme).toBe(true);
+  });
 
   it("keeps the French fallback outside a browser even when navigator exists", async () => {
     vi.resetModules();

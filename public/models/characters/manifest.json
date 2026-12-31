@@ -116,6 +116,21 @@
       "idleClip": "Idle_Base",
       "accent": "#38bdf8",
       "tags": ["chibi", "glb"]
+    },
+    {
+      "id": "chito",
+      "name": {
+        "vi": "Chito",
+        "en": "Chito",
+        "fr": "Chito"
+      },
+      "file": "/models/characters/chito.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "idleClip": "Dance",
+      "accent": "#899458",
+      "tags": ["anime", "glb"]
     }
   ]
 }

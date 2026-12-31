@@ -108,6 +108,7 @@ describe("buildHelpSections", () => {
     const oldRoom = buildHelpSections({
       ...DEFAULT_GAME_CONFIG,
       auctionRule: "classic",
+      auctions: true,
       decisionSeconds: 35,
       boardRule: "legacy",
       taiXiuTile: true,
@@ -183,11 +184,11 @@ describe("buildHelpSections", () => {
     expect(newIds).toContain("taixiu");
     const quickAuctionText =
       newRoom.find((s) => s.id === "auctions-settings")?.items?.join(" ") ?? "";
-    expect(quickAuctionText).toContain("80%");
+    expect(quickAuctionText).not.toContain("80%");
     expect(quickAuctionText).toContain("60%");
     expect(quickAuctionText).toContain("110%");
     expect(quickAuctionText).toContain("10 giây");
-    expect(quickAuctionText).toContain("không tham gia");
+    expect(quickAuctionText).toContain("đất vẫn chưa có chủ");
     expect(quickAuctionText).not.toContain("150%");
     expect(newRoom.find((s) => s.id === "taixiu")?.items?.join(" ")).toContain(
       "Thế giới",
@@ -227,7 +228,7 @@ describe("buildHelpSections", () => {
     );
     expect(byId.has("wanted")).toBe(false);
     expect(byId.get("auctions-settings")?.items?.join(" ")).toContain(
-      "đang tắt",
+      "đất vẫn chưa có chủ",
     );
     expect(byId.get("pranks-spectators-lobby")?.items?.join(" ")).toContain(
       "đang tắt",

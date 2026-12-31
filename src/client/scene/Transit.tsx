@@ -119,20 +119,21 @@ export function Fireworks({
   launch: RefObject<((tile: number) => void) | null>;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const elapsed = useRef(2),
+  const launches = useRef<{ x: number; z: number; age: number }[]>([]),
     dummy = useMemo(() => new THREE.Object3D(), []);
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
     const colors = ["#ffbf32", "#f586ca", "#81fff3", "#fff6b1"];
-    for (let i = 0; i < 60; i++)
+    for (let i = 0; i < 240; i++)
       mesh.setColorAt(i, new THREE.Color(colors[i % 4]));
     launch.current = (tile) => {
       const [x, z] = tilePoint(tile, 0, buildingBandZ(tile));
-      mesh.position.set(x, LOT_TOP, z);
+      const queue = launches.current;
+      if (queue.length >= 12) queue.shift();
+      queue.push({ x, z, age: 0 });
       mesh.visible = true;
-      elapsed.current = 0;
       invalidate();
     };
     return () => {
@@ -142,30 +143,28 @@ export function Fireworks({
   useFrame((_, dt) => {
     const mesh = ref.current;
     if (!mesh?.visible) return;
-    elapsed.current += Math.min(dt, 0.065);
-    if (elapsed.current > 1.3) {
-      mesh.visible = false;
-      return;
+    const queue = launches.current;
+    let count = 0;
+    for (const blast of queue) {
+      blast.age += Math.min(dt, 0.09);
+      for (let i = 0; i < 20; i++) {
+        const angle = i * Math.PI * 0.1;
+        const f = Math.min(1, blast.age / (0.72 + (i % 3) * 0.13));
+        const r = 0.57 * (1 - (1 - f) ** 3);
+        dummy.position.set(
+          blast.x + Math.cos(angle) * r,
+          LOT_TOP + 1 + Math.sin(angle) * r - 0.38 * f * f,
+          blast.z + Math.sin(3 * angle) * r * 0.61,
+        );
+        dummy.rotation.set(angle, angle, f * 5);
+        dummy.scale.setScalar(0.052 * Math.sin(Math.PI * f) ** 0.45);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(count++, dummy.matrix);
+      }
     }
-    for (let i = 0; i < 60; i++) {
-      const burst = Math.floor(i / 20),
-        angle = i * Math.PI * 0.1 + burst;
-      const f = THREE.MathUtils.clamp(
-          (elapsed.current - burst * 0.2) / 0.85,
-          0,
-          1,
-        ),
-        r = 0.62 * (1 - (1 - f) ** 3);
-      dummy.position.set(
-        (burst - 1) * 0.48 + Math.cos(angle) * r,
-        1 + burst * 0.15 + Math.sin(angle) * r - 0.44 * f * f,
-        Math.sin(3 * angle) * r * 0.6,
-      );
-      dummy.rotation.set(angle, angle, f * 5);
-      dummy.scale.setScalar(0.052 * Math.sin(Math.PI * f) ** 0.45);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    }
+    while (queue.length && queue[0].age >= 1) queue.shift();
+    mesh.count = count;
+    mesh.visible = queue.length > 0;
     mesh.instanceMatrix.needsUpdate = true;
     invalidate();
   });
@@ -173,7 +172,7 @@ export function Fireworks({
     <instancedMesh
       visible={false}
       ref={ref}
-      args={[undefined, undefined, 60]}
+      args={[undefined, undefined, 240]}
       frustumCulled={false}
     >
       <octahedronGeometry />

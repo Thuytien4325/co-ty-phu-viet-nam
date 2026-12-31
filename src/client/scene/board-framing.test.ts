@@ -21,6 +21,11 @@ import {
 
 const SIZES = [
   // Canvas sizes after reserving phone player cards and decision controls.
+  [506, 195],
+  [506, 305],
+  [356, 256],
+  [464, 152],
+  [464, 262],
   [320, 220],
   [390, 442],
   [415, 254],
@@ -364,6 +369,11 @@ describe("player board framing", () => {
 
 it.each([
   [390, 564],
+  [506, 195],
+  [506, 305],
+  [356, 256],
+  [464, 152],
+  [464, 262],
   [320, 220],
   [545, 261],
   [415, 254],

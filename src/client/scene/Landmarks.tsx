@@ -1251,12 +1251,18 @@ function Airport({
   useFrame(({ clock }) => {
     const time = animated ? clock.elapsedTime : 0;
     if (plane.current) {
-      plane.current.position.y =
-        pose.y + (animated ? (1 + Math.sin(time * 1.6)) * 0.006 : 0);
+      const f = THREE.MathUtils.clamp(((time % 22) - 8) / 8, 0, 1);
+      const angle = 2 * Math.PI * f;
+      const height = Math.sin(Math.PI * f) ** 2;
+      plane.current.position.set(
+        pose.x + 1.65 * Math.sin(angle),
+        pose.y + height * 1.68,
+        -1.54 * height,
+      );
       plane.current.rotation.set(
-        animated ? Math.sin(time * 1.1) * 0.03 : 0,
         0,
-        pose.pitch + (animated ? Math.sin(time * 1.6 + 0.6) * 0.015 : 0),
+        Math.atan2(0.77 * Math.sin(angle), 1.65 * Math.cos(angle)),
+        pose.pitch + 0.29 * Math.sin(angle),
       );
     }
     if (radar.current) radar.current.rotation.y = 0.6 + time * 2.2;

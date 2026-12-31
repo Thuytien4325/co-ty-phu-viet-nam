@@ -839,6 +839,33 @@ describe("dice, Island, laps and World Tour", () => {
   });
 });
 describe("forced sales and bankruptcy", () => {
+  it("validates every selected lot before selling the whole group once", () => {
+    let s = newGame();
+    const seat = s.activeSeat;
+    s = grant(grant(grant(s, 4, other(s), 1), 6, seat), 1, seat);
+    const debt = land(setPlayer(s, seat, { cash: 10000 }), 4).state;
+    for (const additional of [[1], [6, 6], [6, 4], [6, 0]]) {
+      expect(
+        applyAction(
+          debt,
+          seat,
+          { type: "Sell", tile: 1, additional },
+          { now: 1 },
+        ).ok,
+      ).toBe(false);
+    }
+    const result = act(debt, { type: "Sell", tile: 1, additional: [6] });
+    expect(
+      result.events.filter((e) => e.type === "PropertySold").map((e) => e.tile),
+    ).toEqual([1, 6]);
+    expect(getPlayer(result.state, seat).cash).toBe(
+      getPlayer(debt, seat).cash +
+        propertyRefund(debt, 1) +
+        propertyRefund(debt, 6),
+    );
+    expect(result.state.pending?.kind).not.toBe("sell");
+    expect(money(result.state)).toBe(money(debt));
+  });
   it("quotes land and every standing building at full investment, independently of toll bonuses", () => {
     let state = newGame();
     const seat = state.activeSeat;
@@ -962,6 +989,57 @@ describe("forced sales and bankruptcy", () => {
     expect(getPlayer(settled, seat).cash).toBe(2_150_000);
     expect(getPlayer(settled, payer).cash).toBe(70_000);
   });
+  it("returns cash, cards and houses to the bank and advances without a roll", () => {
+    let state = newGame(4, { ...CONFIG, marketEvents: true });
+    const seat = state.activeSeat;
+    state = grant(state, 6, seat, 2);
+    state = setPlayer(state, seat, {
+      heldCards: ["Escape"],
+      account: "savings",
+    });
+    const quit = { type: "DeclareBankruptcy" } as const;
+    expect(applyAction(state, other(state), quit, { now: 1 }).ok).toBe(false);
+    const next = act(state, quit).state;
+    expect(getPlayer(next, seat)).toMatchObject({
+      cash: 0,
+      bankrupt: true,
+      properties: [],
+      heldCards: [],
+      account: null,
+    });
+    expect(next.discard).toContain("Escape");
+    expect(getProperty(next, 6)).toMatchObject({ owner: null, level: 0 });
+    expect(next.pending).toMatchObject({
+      seat: state.turnOrder[1],
+      kind: "roll",
+    });
+    expect(next.turnOrder).not.toContain(seat);
+    expect(applyAction(next, seat, quit, { now: 2 }).ok).toBe(false);
+  });
+  it("awards the last opponent a win after voluntary bankruptcy", () => {
+    const state = newGame(2, { ...CONFIG, marketEvents: true });
+    const next = act(state, { type: "DeclareBankruptcy" }).state;
+    expect(next.result).toMatchObject({
+      winner: other(state),
+      kind: "last-standing",
+    });
+  });
+  it("allows explicit bankruptcy instead of selling and never chooses it on timeout", () => {
+    let state = newGame();
+    const seat = state.activeSeat;
+    state = grant(grant(state, 4, other(state), 2), 6, seat);
+    const debt = land(setPlayer(state, seat, { cash: 10000 }), 4).state;
+    expect(debt.pending?.kind).toBe("sell");
+    const next = act(debt, { type: "DeclareBankruptcy" }).state;
+    expect(getPlayer(next, seat).bankrupt).toBe(true);
+    expect(next.pending?.seat).not.toBe(seat);
+    expect(
+      getPlayer(
+        applyTimeout(debt, { now: debt.pending?.deadline ?? 0 }).state,
+        seat,
+      ).bankrupt,
+    ).toBe(false);
+  });
   it("keeps a settled sale open so the seller may raise more cash", () => {
     let state = newGame();
     const seat = state.activeSeat;
@@ -969,10 +1047,11 @@ describe("forced sales and bankruptcy", () => {
     state = setPlayer(state, seat, { cash: 10_000 });
     const debtor = land(state, 4).state;
     expect(getPlayer(debtor, seat).cash).toBe(-44_000);
-    // A standing debt leaves no way out of the phase but a sale.
+    // Bankruptcy requires its own explicit action while debt remains.
     expect(legalActions(debtor, seat)).toEqual([
       { type: "Sell", tile: 1 },
       { type: "Sell", tile: 6 },
+      { type: "DeclareBankruptcy" },
     ]);
     const settled = act(debtor, { type: "Sell", tile: 6 }).state;
     expect(getPlayer(settled, seat).cash).toBe(56_000);

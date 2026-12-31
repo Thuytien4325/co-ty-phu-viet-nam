@@ -23,6 +23,9 @@ const ICONS = [
   "🍚",
   "✨",
   "🪙",
+  "🧋",
+  "✌️",
+  "🚲",
 ] as const;
 
 export function skillIcon(skill: number): string | undefined {
@@ -57,6 +60,12 @@ export function skillName(skill: number): string {
       );
     case 10:
       return t("Vol de talent", "Copy Vibe", "Xin vía");
+    case 12:
+      return t("Thé offert", "Treat me to tea", "Khao trà sữa");
+    case 13:
+      return t("Chifoumi", "Rock paper scissors", "Oẳn tù tì");
+    case 14:
+      return t("Pneu surgonflé", "Overinflated tires", "Bơm lốp quá tay");
     default:
       return t("Faux pauvre", "Play Poor", "Giả nghèo");
   }
@@ -121,6 +130,12 @@ export function skillEffect(skill: number, scalePercent: number): string {
         "an opponent's card",
         "dùng thẻ đối thủ",
       );
+    case 12:
+      return "+25K";
+    case 13:
+      return "±30K";
+    case 14:
+      return t("+1 case", "+1 step", "+1 bước");
     default:
       return t("payer 30% du loyer", "pay 30% rent", "chỉ trả 30% thuê");
   }
@@ -141,6 +156,9 @@ function skillRest(skill: number): number {
     TROLL_CARDS.momRest,
     TROLL_CARDS.vibeRest,
     TROLL_CARDS.poorRest,
+    TROLL_CARDS.milkTeaRest,
+    TROLL_CARDS.duelRest,
+    TROLL_CARDS.pumpRest,
   ];
   return rests[skill] ?? 0;
 }
@@ -264,6 +282,24 @@ export function skillDetail(
         "Immediately use the card of a random opponent.",
         "Dùng ngay thẻ kỹ năng của một đối thủ ngẫu nhiên.",
       );
+    case 12:
+      return t(
+        "Un rival ayant au moins 200K de plus vous offre 25K.",
+        "Pick a rival with at least 200K more cash. They pay you 25K.",
+        "Chọn người có nhiều hơn bạn ít nhất 200K tiền mặt để họ khao bạn 25K.",
+      );
+    case 13:
+      return t(
+        "Duel à chances égales. Chacun doit avoir 30K. Le perdant verse 30K au gagnant.",
+        "A 50/50 duel. Both need 30K. The loser pays the winner 30K.",
+        "Chọn đối thủ để đấu ngẫu nhiên 50/50. Hai bên cần ít nhất 30K, bên thua trả bên thắng 30K.",
+      );
+    case 14:
+      return t(
+        "Le rival avance d’une case de plus au prochain lancer. Non cumulable.",
+        "Your rival moves one extra step on their next roll. Does not stack.",
+        "Chọn đối thủ để họ đi thêm 1 bước ở lần gieo tới. Không cộng dồn với hiệu ứng đổi số bước.",
+      );
     default:
       return t(
         "Vous ne payez que 30% de votre prochain loyer.",
@@ -281,13 +317,14 @@ export function targetHint(
 ): string {
   const player = state.players.find((p) => p.seat === target);
   if (!player) return "";
-  if (skill === 0)
+  if (skill === 0 || skill === 12 || skill === 13)
     return t(
       `${money(player.cash)} en cash`,
       `${money(player.cash)} cash`,
       `${money(player.cash)} tiền mặt`,
     );
-  if (skill === 6) return tileName(player.position, state.config);
+  if (skill === 6 || skill === 14)
+    return tileName(player.position, state.config);
   const worth = money(netWorth(state, target));
   return t(`fortune ${worth}`, `worth ${worth}`, `tài sản ${worth}`);
 }
@@ -436,7 +473,15 @@ export function skillResult(play: SkillPlay, state: PublicState): string {
   for (const event of play.effects) {
     if (event.type === "PlayerDebuffed") {
       const who = name(event.seat);
-      if (event.rollPenalty)
+      if (event.rollPenalty === -1)
+        parts.push(
+          t(
+            `${who} avance d’une case de plus au prochain lancer`,
+            `${who} moves one extra step next roll`,
+            `${who} đi thêm 1 bước ở lần gieo tới`,
+          ),
+        );
+      else if (event.rollPenalty)
         parts.push(
           t(
             `${who} avancera de ${event.rollPenalty} cases de moins`,

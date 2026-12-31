@@ -349,6 +349,25 @@ export function useSeatGlbId(
 const customGlbSlots: (CustomGlbEntry | null)[] =
   Array(MAX_SEAT_COUNT).fill(null);
 const customGlbListeners = new Set<() => void>();
+// Only the local preview can supply a portrait. Blob URLs are never sent to the room.
+const portraits = new Map<string, string>();
+export function rememberPortrait(url: string, image: string) {
+  if (!url.startsWith("blob:") || !image.startsWith("data:image/")) return;
+  portraits.set(url, image);
+  if (portraits.size > 16) portraits.delete(Array.from(portraits.keys())[0]);
+  for (const notify of customGlbListeners) notify();
+}
+export function copyPortrait(from: string, to: string | null) {
+  const image = portraits.get(from);
+  if (to && image) rememberPortrait(to, image);
+}
+export function useCustomPortrait(url?: string) {
+  return useSyncExternalStore(
+    subscribeCustomGlb,
+    () => (url ? portraits.get(url) : undefined),
+    () => undefined,
+  );
+}
 
 function subscribeCustomGlb(fn: () => void) {
   customGlbListeners.add(fn);
@@ -425,6 +444,7 @@ export function clearCustomGlb(seat: Seat, urlApi?: GlbObjectUrlApi): void {
 }
 
 export function clearAllCustomGlbs(urlApi?: GlbObjectUrlApi): void {
+  portraits.clear();
   const api = urlApi ?? defaultUrlApi();
   let cleared = false;
   for (let i = 0; i < customGlbSlots.length; i++) {

@@ -66,6 +66,13 @@ export const TROLL_CARDS = {
   vibeRest: 6,
   poorRentPercent: 30,
   poorRest: 9,
+  milkTeaRest: 4,
+  milkTeaGap: 200_000,
+  milkTeaGift: 25_000,
+  duelRest: 5,
+  duelStake: 30_000,
+  pumpRest: 4,
+  prankProtection: 2,
 };
 // Legacy matches used character-based bonuses.
 export const SKILL_BONUS = {

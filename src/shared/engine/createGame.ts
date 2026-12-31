@@ -67,7 +67,9 @@ import type {
 import {
   BANK_TERMS,
   CHANCE_CARDS,
+  CHOICE_CARDS,
   DISASTERS,
+  HOUSE_PRANKS,
   LEGACY_CHANCE_CARDS,
   MARKET_CARDS,
   SHIELDED_CARDS,
@@ -80,6 +82,7 @@ import {
 export { applyEvent, toPublic } from "./reducer.js";
 export const DEFAULT_GAME_CONFIG = {
   gameId: "local-game",
+  auctions: false,
   startingCash: ECONOMY.startingCash,
   startSalary: ECONOMY.startSalary,
   roundLimit: 10_000,
@@ -145,7 +148,7 @@ export function arrivalSalary(
 export function chanceDeck(
   config: Pick<
     GameConfig,
-    "chanceRule" | "escapeCard" | "marketEvents" | "trollChance"
+    "chanceRule" | "escapeCard" | "marketEvents" | "trollChance" | "housePranks"
   >,
 ): ChanceCard[] {
   const copies: Partial<Record<ChanceCard, number>> = CHANCE_DECK_COPIES;
@@ -154,6 +157,9 @@ export function chanceDeck(
       ...CHANCE_CARDS,
       ...(config.marketEvents ? MARKET_CARDS : []),
       ...(config.trollChance ? TROLL_CHANCE_CARDS : []),
+      ...(config.trollChance && config.housePranks
+        ? [...HOUSE_PRANKS, ...CHOICE_CARDS]
+        : []),
     ].flatMap((card) => Array<ChanceCard>(copies[card] ?? 1).fill(card));
   return config.escapeCard === true
     ? [...LEGACY_CHANCE_CARDS, "Escape"]
@@ -297,7 +303,7 @@ function nextPlayer(state: PublicState, seat: Seat): Seat | null {
   return null;
 }
 /** Troll cards that hit one opponent of the player's choice. */
-const TARGETED_CARDS: readonly number[] = [0, 5, 6, 8, 9];
+const TARGETED_CARDS: readonly number[] = [0, 5, 6, 8, 9, 12, 13, 14];
 /**
  * Opponents a troll card can hit, in turn order after `seat`, or null when the
  * card (or the room's rules) offers no choice. Players the card would not
@@ -322,6 +328,19 @@ export function skillTargets(
     .filter((candidate) => {
       const player = getPlayer(state, candidate);
       if (candidate === seat || player.bankrupt) return false;
+      if (card >= 12) {
+        if (
+          !state.config.housePranks ||
+          state.round < (player.prankSafeUntil ?? 0)
+        )
+          return false;
+        const mine = getPlayer(state, seat);
+        if (card === 12)
+          return player.cash >= mine.cash + TROLL_CARDS.milkTeaGap;
+        if (card === 13)
+          return Math.min(player.cash, mine.cash) >= TROLL_CARDS.duelStake;
+        return !player.rollPenalty && !player.onIsland && !player.skipNextTurn;
+      }
       switch (card) {
         case 0:
           return player.cash > 0;
@@ -350,7 +369,12 @@ export function skillUsable(state: PublicState, seat: Seat): boolean {
   )
     return false;
   if (state.config.trollSkills === true) {
-    if (player.skill < 0 || player.skill > 11) return false;
+    if (
+      player.skill < 0 ||
+      player.skill >
+        (state.config.housePranks && state.config.skillTargets ? 14 : 11)
+    )
+      return false;
     const targets = skillTargets(state, seat);
     if (targets) return targets.length > 0;
     const opponents = state.players.filter(
@@ -1044,6 +1068,8 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
             options.push({ type: "UseSkill", target });
         else options.push({ type: "UseSkill" });
       }
+      if (state.config.marketEvents && player.control === "human")
+        options.push({ type: "DeclareBankruptcy" });
       return [...options, ...huntActions(state, seat)];
     }
     case "auction":
@@ -1152,6 +1178,9 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
       return [
         ...(optionalSale(state, seat) ? [{ type: "Decline" as const }] : []),
         ...pending.targets.map((tile) => ({ type: "Sell" as const, tile })),
+        ...(player.cash < 0 && player.control === "human"
+          ? [{ type: "DeclareBankruptcy" as const }]
+          : []),
       ];
   }
 }
@@ -1621,7 +1650,12 @@ function resolver(
   const advanceCalendar = () => {
     if (!state.config.marketEvents || state.nextEventRound === undefined)
       return;
-    if (state.round < state.nextEventRound) {
+    const midnight =
+      state.config.tetGala &&
+      state.config.partyRules &&
+      state.config.vietnamEvents !== false &&
+      state.round % 10 === 0;
+    if (!midnight && state.round < state.nextEventRound) {
       if (state.worldEvent)
         emit({
           type: "WorldEventChanged",
@@ -1639,7 +1673,7 @@ function resolver(
     const pool = state.config.disasterRules
       ? [...regularPool, ...DISASTERS]
       : regularPool;
-    const kind = pool[randomIndex(pool.length)];
+    const kind = midnight ? "tet" : pool[randomIndex(pool.length)];
     let racers: Seat[] | undefined;
     const board = getBoard(state.config);
     const cities = board.filter(isCityTile);
@@ -1710,10 +1744,20 @@ function resolver(
         tiles = coast.slice(start, start + 3).map((city) => city.index);
         break;
       }
-      case "tet":
-        for (const seat of state.turnOrder)
-          transfers.push({ seat, amount: 50_000 + randomIndex(6) * 20_000 });
+      case "tet": {
+        const poorest = midnight
+          ? Math.min(...state.turnOrder.map((seat) => netWorth(state, seat)))
+          : null;
+        for (const seat of state.turnOrder) {
+          const draw = randomIndex(6);
+          const best =
+            poorest !== null && netWorth(state, seat) === poorest
+              ? Math.max(draw, randomIndex(6))
+              : draw;
+          transfers.push({ seat, amount: 50_000 + best * 20_000 });
+        }
         break;
+      }
       case "boom": {
         const country = pick([...new Set(cities.map((city) => city.country))]);
         tiles = cities
@@ -1842,6 +1886,7 @@ function resolver(
         break;
     }
     const event: WorldEvent = {
+      ...(midnight ? { midnight: true } : {}),
       kind,
       tiles,
       transfers,
@@ -1850,8 +1895,9 @@ function resolver(
     emit({
       type: "WorldEventChanged",
       event,
-      nextEventRound:
-        state.round + (state.config.partyFrequency ?? 3) + randomIndex(3),
+      nextEventRound: midnight
+        ? Math.max(state.round + 1, state.nextEventRound)
+        : state.round + (state.config.partyFrequency ?? 3) + randomIndex(3),
     });
     if (kind === "tornado") {
       const seats = state.turnOrder.filter(
@@ -2085,12 +2131,29 @@ function resolver(
       if (hurry) emit({ type: "SkillUsed", seat, skill: 8, armed: false });
       const penalty =
         state.config.trollSkills === true ? (player.rollPenalty ?? 0) : 0;
-      if (penalty > 0) emit({ type: "PlayerDebuffed", seat, rollPenalty: 0 });
+      if (penalty !== 0) emit({ type: "PlayerDebuffed", seat, rollPenalty: 0 });
       const steps = Math.max(
         1,
         dice[0] + dice[1] + (hurry ? SKILL_CARDS.motoSteps : 0) - penalty,
       );
-      move(seat, steps);
+      // Only dice movement triggers a barrier. Stop before calculating salary.
+      let distance = steps;
+      const size = getBoard(state.config).length;
+      if (state.properties.some((p) => p.roadblock))
+        for (let i = 1; i <= steps; i++) {
+          const tile = (player.position + i) % size;
+          const lot = getProperty(state, tile);
+          if (lot?.roadblock && lot.owner !== null && lot.owner !== seat) {
+            distance = i - 1;
+            emit({ type: "RoadblockChanged", seat, tile, raised: false });
+            break;
+          }
+        }
+      if (distance === 0) {
+        prepend({ kind: "finish" });
+        return;
+      }
+      move(seat, distance);
       const w = state.wanted;
       if (w && !w.protected) {
         const pos = getPlayer(state, seat).position;
@@ -2281,6 +2344,74 @@ function resolver(
         const lot = nextLot(card === "Beach Break" ? "resort" : "free");
         if (lot) relocate(lot.tile);
         else bonus(50_000);
+        break;
+      }
+      case "Dog Chase":
+      case "Cash on Delivery": {
+        const targets = state.properties
+          .filter(
+            (p) =>
+              p.owner !== null &&
+              p.owner !== seat &&
+              (card !== "Dog Chase" || !getPlayer(state, p.owner).onIsland),
+          )
+          .map((p) => p.tile);
+        if (targets.length) open({ kind: "card-target", seat, card, targets });
+        else bonus(50_000);
+        break;
+      }
+      case "Raise Road":
+      case "Land Tour":
+      case "Film Crew": {
+        const targets = state.properties
+          .filter((p) =>
+            card === "Land Tour"
+              ? p.owner === null
+              : p.owner === seat &&
+                (card === "Raise Road" ? !p.roadblock : p.level > 0),
+          )
+          .map((p) => p.tile);
+        if (targets.length) open({ kind: "card-target", seat, card, targets });
+        else bonus(50_000);
+        break;
+      }
+      case "Brick Delivery":
+      case "Wrong Address": {
+        const recipient =
+          card === "Wrong Address" ? nextPlayer(state, seat) : seat;
+        if (recipient === null) {
+          bonus(50_000);
+          break;
+        }
+        const targets = new Set(upgradeTargets(recipient));
+        const city = state.properties
+          .filter((p) => targets.has(p.tile))
+          .sort((a, b) => a.level - b.level || a.tile - b.tile)[0];
+        if (!city) bonus(50_000);
+        else
+          emit({
+            type: "PropertyUpgraded",
+            seat: recipient,
+            tile: city.tile,
+            level: (city.level + 1) as BuildLevel,
+            amount: 0,
+            free: true,
+          });
+        break;
+      }
+      case "Bubble Tea Roof": {
+        const city = eligibleOwnCities(seat)
+          .filter((p) => p.level > 0)
+          .sort((a, b) => b.level - a.level || a.tile - b.tile)[0];
+        if (!city) bonus(50_000);
+        else {
+          emit({
+            type: "PropertyDowngraded",
+            tile: city.tile,
+            level: (city.level - 1) as BuildLevel,
+          });
+          bonus(120_000);
+        }
         break;
       }
       case "Heritage Fund": {
@@ -2941,6 +3072,22 @@ function resolver(
     }
     emit({ type: "DecisionClosed" });
     switch (action.type) {
+      case "DeclareBankruptcy": {
+        const cash = getPlayer(state, seat).cash;
+        if (cash > 0)
+          emit({
+            type: "MoneyTransferred",
+            from: seat,
+            to: null,
+            amount: cash,
+            reason: "Bankruptcy",
+          });
+        bankrupt(seat, pending.kind === "sell" ? pending.creditor : null);
+        // Debt may belong to another player mid-turn. Preserve the remaining payments.
+        if (pending.kind === "roll") prepend({ kind: "finish" });
+        else prepend({ kind: "wins" });
+        break;
+      }
       case "Deposit":
       case "Borrow": {
         const saving = action.type === "Deposit";
@@ -3143,10 +3290,43 @@ function resolver(
                 });
               return { rest: TROLL_CARDS.momRest };
             }
+            if (id >= 12 && id <= 14) {
+              const target = victimOf(id);
+              const cooldown =
+                id === 12
+                  ? TROLL_CARDS.milkTeaRest
+                  : id === 13
+                    ? TROLL_CARDS.duelRest
+                    : TROLL_CARDS.pumpRest;
+              if (target === null) return { rest: cooldown };
+              emit({
+                type: "PlayerDebuffed",
+                seat: target,
+                by: seat,
+                prankSafeUntil: state.round + TROLL_CARDS.prankProtection,
+                ...(id === 14 ? { rollPenalty: -1 } : {}),
+              });
+              if (id !== 14) {
+                const win = id === 12 || randomIndex(2) === 0;
+                emit({
+                  type: "MoneyTransferred",
+                  from: win ? target : seat,
+                  to: win ? seat : target,
+                  amount:
+                    id === 12 ? TROLL_CARDS.milkTeaGift : TROLL_CARDS.duelStake,
+                  reason: "Skill",
+                });
+              }
+              return { rest: cooldown };
+            }
             if (id === 10 && opponents.length) {
               const otherSkills = opponents
                 .map((o) => o.skill ?? 0)
-                .filter((s) => s !== 10);
+                .filter(
+                  (s) =>
+                    s !== 10 &&
+                    (s < 12 || (skillTargets(state, seat, s)?.length ?? 0) > 0),
+                );
               const copied = otherSkills.length
                 ? otherSkills[pickIdx(otherSkills.length)]
                 : 0;
@@ -3313,9 +3493,16 @@ function resolver(
         break;
       case "Sell":
         if (pending.kind === "sell") {
-          const amount = propertyRefund(state, action.tile);
-          clearHost([action.tile]);
-          emit({ type: "PropertySold", seat, tile: action.tile, amount });
+          const tiles = [action.tile, ...(action.additional ?? [])];
+          clearHost(tiles);
+          for (const tile of tiles) {
+            emit({
+              type: "PropertySold",
+              seat,
+              tile,
+              amount: propertyRefund(state, tile),
+            });
+          }
           insolvency(seat, pending.creditor);
           // A settled seller keeps the phase until they decline it.
           if (state.pending === null) {
@@ -3345,7 +3532,34 @@ function resolver(
           const tile = action.tile;
           if (SHIELDED_CARDS.includes(pending.card) && property.shielded)
             emit({ type: "ShieldBroken", seat, tile });
-          else if (pending.card === "Earthquake")
+          else if (pending.card === "Dog Chase" && property.owner !== null)
+            move(property.owner, -3);
+          else if (
+            pending.card === "Cash on Delivery" &&
+            property.owner !== null
+          )
+            prepend({
+              kind: "payment",
+              from: property.owner,
+              to: seat,
+              amount: 60_000,
+              reason: pending.card,
+            });
+          else if (pending.card === "Raise Road")
+            emit({ type: "RoadblockChanged", tile, seat, raised: true });
+          else if (pending.card === "Land Tour") {
+            secrets({ extraRoll: false });
+            moveTo(seat, tile);
+            prepend({ kind: "landing", seat });
+          } else if (pending.card === "Film Crew") {
+            emit({
+              type: "MoneyTransferred",
+              from: null,
+              to: seat,
+              amount: 50_000 + property.level * 30_000,
+              reason: pending.card,
+            });
+          } else if (pending.card === "Earthquake")
             emit({
               type: "PropertyDowngraded",
               tile: action.tile,
@@ -3789,6 +4003,32 @@ function applyActionWithContext(
         message: "Dice must be two integers from 1 to 6",
       },
     };
+  // Validate the entire list before selling anything. Older rooms close
+  // the sale immediately once the debt is covered.
+  if (action.type === "Sell" && action.additional !== undefined) {
+    const pending = state.pending;
+    let balance = getPlayer(state, seat).cash;
+    const seen = new Set<number>();
+    for (const tile of [action.tile, ...action.additional]) {
+      if (
+        pending?.kind !== "sell" ||
+        pending.seat !== seat ||
+        !pending.targets.includes(tile) ||
+        getProperty(state, tile)?.owner !== seat ||
+        seen.has(tile) ||
+        (balance >= 0 && !state.config.sellBeyondDebt)
+      )
+        return {
+          ok: false,
+          error: {
+            code: "illegal-action",
+            message: "Invalid property selection",
+          },
+        };
+      seen.add(tile);
+      balance += propertyRefund(state, tile);
+    }
+  }
   if (
     !legalActions(state, seat).some((candidate) =>
       sameAction(candidate, action),
@@ -4225,7 +4465,9 @@ export function botAction(
     state.config.botDifficulty ??
     "medium",
 ): Action {
-  const actions = legalActions(state, seat);
+  const actions = legalActions(state, seat).filter(
+    (a) => a.type !== "DeclareBankruptcy",
+  );
   if (actions.length === 0) throw new RangeError("Bot has no legal decision");
   const pending = state.pending;
   if (!pending) return actions[0];
@@ -4591,6 +4833,7 @@ export function createGame(
   const deck = shuffle(
     chanceDeck({
       trollChance: config.trollChance,
+      housePranks: config.housePranks,
       marketEvents: config.marketEvents,
       chanceRule: chances,
       escapeCard: config.escapeCard ?? true,
@@ -4619,6 +4862,8 @@ export function createGame(
     gameId: config.gameId,
     config: {
       ...config,
+      // Ignore stale lobby settings. Saved games retain their original config.
+      auctions: false,
       resortFestivals: config.resortFestivals ?? false,
       festivalDistribution,
       hotelPurchaseRule: config.hotelPurchaseRule ?? "staged-hotels",

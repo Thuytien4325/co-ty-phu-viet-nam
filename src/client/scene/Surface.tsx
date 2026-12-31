@@ -1,5 +1,5 @@
 import type { ThreeElements } from "@react-three/fiber";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo } from "react";
 import type { MeshStandardMaterial } from "three";
 import type { Season, Sky } from "../weather.js";
 import { litFacades } from "./night.js";
@@ -8,17 +8,32 @@ export const Climate = createContext<{
   season: Season;
   sky: Sky;
   night: boolean;
-}>({ season: "spring", sky: "clear", night: false });
+  coverage: number;
+}>({ season: "spring", sky: "clear", night: false, coverage: 0 });
 
 // Sample the local mesh so the coating follows a growing building and never
 // slides when the player turns the camera. Facade walls retain ownership ink.
 export function Surface({
   illuminated = false,
+  ownershipInk = false,
+  roof,
   ...props
-}: ThreeElements["meshStandardMaterial"] & { illuminated?: boolean }) {
-  const { season, sky, night } = useContext(Climate);
+}: ThreeElements["meshStandardMaterial"] & {
+  illuminated?: boolean;
+  ownershipInk?: boolean;
+  roof?: "unit" | "hoiAn" | "gable";
+}) {
+  const { season, sky, night, coverage } = useContext(Climate);
+  const depth = useMemo(() => ({ value: 0 }), []);
+  useLayoutEffect(() => {
+    depth.value = coverage;
+  }, [coverage, depth]);
+  const profile = season === "winter" ? roof : undefined;
   const wet = season !== "winter" && (sky === "storm" || sky === "rain");
-  const variant = [season, sky, night, illuminated].join("-");
+  const preserveInk = ownershipInk && season === "winter";
+  const variant = [season, sky, night, illuminated, preserveInk, profile].join(
+    "-",
+  );
   const compile = useMemo<MeshStandardMaterial["onBeforeCompile"]>(
     () => (shader, renderer) => {
       if (illuminated && night) litFacades(shader, renderer);
@@ -28,12 +43,33 @@ export function Surface({
           "#include <begin_vertex>",
           "#include <begin_vertex>\nroofPoint = position;",
         );
+      // Local height stays fixed through growth and camera rotation.
+      const rise =
+        profile === "hoiAn"
+          ? "(roofPoint.y-.221)/.117"
+          : profile === "gable"
+            ? "(roofPoint.y-.18)/.14"
+            : "roofPoint.y";
+      if (season === "winter") shader.uniforms.roofCoverage = depth;
       const coating =
         season === "winter"
           ? `
       float snow = smoothstep(.17,.62,upward + .14 * grain);
       vec3 ice = mix(vec3(.53,.72,.89),vec3(.99,1.,1.),.62*upward+.38*grain);
-      outgoingLight = mix(outgoingLight,ice*NIGHT_FACTOR,snow*.94);
+      ${preserveInk ? "outgoingLight = max(outgoingLight, diffuseColor.rgb * .68);" : ""}
+      ${
+        profile
+          ? `
+      float ridge = ${rise};
+      float edge = 1. - roofCoverage + .16 * (grain-.5);
+      float cap = smoothstep(edge-.045,edge+.045,ridge);
+      float flecks = smoothstep(.78,.98,grain) * smoothstep(.15,.4,ridge);
+      float dust = snow * max(cap, flecks * roofCoverage);
+      outgoingLight = mix(outgoingLight, ice*NIGHT_FACTOR, dust*.99);`
+          : preserveInk
+            ? ""
+            : "outgoingLight = mix(outgoingLight,ice*NIGHT_FACTOR,snow*(.16+.74*roofCoverage));"
+      }
     `
           : `
       float top = smoothstep(.18,.7,upward);
@@ -76,6 +112,7 @@ export function Surface({
             : "",
         );
       shader.fragmentShader =
+        (season === "winter" ? "uniform float roofCoverage;\n" : "") +
         "varying vec3 roofPoint;\n" +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
@@ -87,7 +124,7 @@ export function Surface({
             "\n#include <opaque_fragment>",
         );
     },
-    [illuminated, night, season, sky, wet],
+    [illuminated, night, season, sky, wet, preserveInk, profile, depth],
   );
   return (
     <meshStandardMaterial

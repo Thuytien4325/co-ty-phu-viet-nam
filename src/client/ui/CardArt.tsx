@@ -834,6 +834,97 @@ const ART: Record<ChanceCard, (roll?: number) => [string, ReactNode]> = {
       <circle cx="84" cy="40" r="14" fill="#ffd35c" />
     </>,
   ],
+  "Dog Chase": () => [
+    "#4d7b86",
+    <>
+      <path fill="#703b2d" d="M18 70Q0 4 49 29H71Q120 4 102 70Z" />
+      <ellipse cx="60" cy="56" rx="36" ry="35" fill="#ffbb64" />
+      <path
+        stroke="#462b24"
+        strokeWidth="8"
+        strokeLinecap="round"
+        d="M45 46v4m30-4v4"
+      />
+      <rect x="53" y="69" width="14" height="22" rx="7" fill="#e94955" />
+      <ellipse cx="60" cy="66" rx="11" ry="8" fill="#422820" />
+    </>,
+  ],
+  "Cash on Delivery": () => [
+    "#9b4254",
+    <>
+      <path fill="#edb15f" d="M20 29h80v57H20z" />
+      <path fill="#fff2b8" d="M49 29h22v24H49z" />
+      <text
+        x="60"
+        y="76"
+        fontSize="22"
+        textAnchor="middle"
+        fontWeight="900"
+        fill="#502817"
+      >
+        COD
+      </text>
+    </>,
+  ],
+  "Raise Road": () => [
+    "#293b63",
+    <>
+      <path stroke="#eef2ff" strokeWidth="7" d="M28 42v48M92 42v48" />
+      <path fill="#ffc52d" d="M11 37h98v28H11z" />
+      <path
+        stroke="#372e32"
+        strokeWidth="12"
+        d="M36 37L20 65M65 37L49 65M94 37L78 65"
+      />
+    </>,
+  ],
+  "Land Tour": () => [
+    "#32877a",
+    <>
+      <path fill="#fff6c8" d="M12 37l32-11 32 11 30-11v55L76 92 44 81 12 92z" />
+      <path fill="#ed5246" d="M60 78Q19 26 60 15Q101 26 60 78" />
+      <circle cx="60" cy="37" r="9" fill="white" />
+    </>,
+  ],
+  "Film Crew": () => [
+    "#8e549f",
+    <>
+      <rect x="17" y="38" width="65" height="46" fill="#ffe6a5" rx="9" />
+      <path fill="#fff" d="M84 50L106 36V86L84 72Z" />
+      <path fill="#e25246" d="M41 47l22 14-22 14z" />
+    </>,
+  ],
+  "Brick Delivery": () => [
+    "#247f70",
+    <>
+      <path
+        fill="#ffac73"
+        stroke="#94492c"
+        strokeWidth="3"
+        d="M20 55h80v32H20zM40 55V39h40v16M20 71h80M60 55v16M40 71v16M80 71v16"
+      />
+      <path stroke="#fff5be" strokeWidth="8" d="M86 13v28M72 27h28" />
+    </>,
+  ],
+  "Wrong Address": () => [
+    "#5263a5",
+    <>
+      <path fill="#ffe4ac" d="M15 52h38v35H15zM67 52h38v35H67z" />
+      <path fill="#ed6d49" d="M9 53l25-21 25 21zM61 53l25-21 25 21z" />
+      <path fill="#ffec80" d="M30 17h44V9l17 13-17 13v-8H30z" />
+    </>,
+  ],
+  "Bubble Tea Roof": () => [
+    "#b35069",
+    <>
+      <path fill="#ffe0a8" d="M36 35h48l-6 55H42z" />
+      <path stroke="#fff" strokeWidth="6" d="M62 36l9-26M30 35h60" />
+      {[49, 60, 71].map((x) => (
+        <circle key={x} cx={x} cy="79" r="5" fill="#633f34" />
+      ))}
+      <path fill="#ff966d" d="M28 32l32-21 32 21z" />
+    </>,
+  ],
   "Fortune Teller": () => [
     "#6254a3",
     <>

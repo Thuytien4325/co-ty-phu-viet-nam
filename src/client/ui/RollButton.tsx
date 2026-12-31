@@ -10,11 +10,13 @@ export function throwStrength(ms: number) {
 }
 
 export default function RollButton({
+  urgentSeconds,
   disabled,
   reason,
   label,
   roll,
 }: {
+  urgentSeconds?: number;
   disabled?: boolean;
   reason?: string;
   label: string;
@@ -66,11 +68,14 @@ export default function RollButton({
     };
     tick();
   }
-  const hint = t(
-    "Maintenez pour charger",
-    "Hold to add power",
-    "Giữ để tăng lực",
-  );
+  const hint =
+    urgentSeconds !== undefined
+      ? t(
+          `Auto · ${urgentSeconds}s`,
+          `Auto · ${urgentSeconds}s`,
+          `Tự gieo · ${urgentSeconds}s`,
+        )
+      : t("Maintenez pour charger", "Hold to add power", "Giữ để tăng lực");
   return (
     <div
       className="roll-control"
@@ -134,7 +139,17 @@ export default function RollButton({
         {t("Lancer", "Roll", "Gieo")}
       </ActionButton>
       {!disabled && (
-        <div className="throw-strength" aria-hidden="true">
+        <div
+          className="throw-strength"
+          data-urgency={
+            urgentSeconds === undefined
+              ? undefined
+              : urgentSeconds <= 2
+                ? "critical"
+                : "warning"
+          }
+          aria-hidden="true"
+        >
           {power === null ? (
             hint
           ) : (

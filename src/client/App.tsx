@@ -1,5 +1,10 @@
 import { AnimatePresence, animate, motion } from "motion/react";
-import type { CSSProperties, ErrorInfo, ReactNode } from "react";
+import type {
+  ComponentProps,
+  CSSProperties,
+  ErrorInfo,
+  ReactNode,
+} from "react";
 import {
   Component,
   lazy,
@@ -46,6 +51,7 @@ import {
 import { BOARD_ZOOM, clampBoardZoom } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
 import { disasterIcon } from "./disaster.js";
+import { siteColor } from "./event-effects.js";
 import { isVietnamBoard, translate as t, useLocale } from "./i18n.js";
 import {
   enterRoom,
@@ -84,20 +90,25 @@ import { WantedPanel } from "./ui/Wanted.js";
 
 const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 const HeldCardHand = lazy(() => import("./ui/HeldCardHand.js"));
+const PauseMenu = lazy(() => import("./ui/PauseMenu.js"));
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
 import Changelog from "./ui/Changelog.js";
-import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
+import {
+  initialLooks,
+  MatchLooks,
+  useSeatCharacterLabel,
+} from "./ui/Characters.js";
 import { cardName } from "./ui/card-names.js";
+import { EventArt } from "./ui/EventArt.js";
 import FlatDice from "./ui/FlatDice.js";
 import { FlatHit } from "./ui/FlatHit.js";
-
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
-
+import { lineFinishTiles } from "./ui/line-finish.js";
 import { eventCopy, Weather, WorldNotice } from "./ui/Market.js";
 import { PartyShow } from "./ui/PartyShow.js";
-import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
+import type { SettingsTab } from "./ui/PauseMenu.js";
 import { PlayerStatuses } from "./ui/PlayerStatuses.js";
 import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
 import { PlayerSpeech, RoomChat } from "./ui/RoomChat.js";
@@ -111,12 +122,14 @@ import {
   WaitingNotice,
   WaitingRoom,
 } from "./ui/RoomPeople.js";
-import { QuickSettings } from "./ui/RoomSettings.js";
+import { QuickSettings, WeatherSetting } from "./ui/RoomSettings.js";
+import { reserveChatSpace } from "./ui/reserve-chat-space.js";
 import SignatureMoment from "./ui/SignatureMoment.js";
 import { SkillMoment } from "./ui/SkillMoment.js";
 import { SkillSlot } from "./ui/SkillSlot.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
+import { TetAwards } from "./ui/TetAwards.js";
 import {
   EditorLoadErrorText,
   handleDialogCancel,
@@ -134,10 +147,20 @@ import "./themes.css";
 import { sceneFor } from "./board-themes.js";
 import { HouseChoice } from "./ui/HouseChoice.js";
 import { ThemeChoice } from "./ui/ThemeChoice.js";
+import "./tet.css";
 
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
-const BoardScene = lazy(() => import("./scene/BoardScene.js"));
+const loadBoard = () => import("./scene/BoardScene.js");
+const LazyBoard = lazy(async () => {
+  try {
+    return await loadBoard();
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    return loadBoard();
+  }
+});
 const WelcomeCharacterDialog = lazy(
   () => import("./ui/WelcomeCharacterDialog.js"),
 );
@@ -167,21 +190,58 @@ const EMPTY_GLB_IDS: Partial<Record<Seat, string | null>> = {
   6: null,
   7: null,
 };
+type SceneFailure = "webgl" | "download" | "other";
+function sceneFailure(error: Error): SceneFailure {
+  if (/webgl.*context|context.*webgl/i.test(error.message)) return "webgl";
+  if (/dynamic.*import|import.*module|preload css/i.test(error.message))
+    return "download";
+  return "other";
+}
+
 class SceneBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode; onError?: () => void },
-  { failed: boolean }
+  {
+    children: ReactNode;
+    fallback:
+      | ReactNode
+      | ((reason: SceneFailure, retry: () => void) => ReactNode);
+    onError?: () => void;
+    retryContextOnly?: boolean;
+  },
+  { failure: Error | null }
 > {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+  state: { failure: Error | null } = { failure: null };
+  static getDerivedStateFromError(error: Error) {
+    return { failure: error };
   }
   componentDidCatch(_error: Error, _info: ErrorInfo) {
-    /* Keep the accessible board available without WebGL. */
     this.props.onError?.();
   }
   render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
+    const { failure } = this.state;
+    if (!failure) return this.props.children;
+    const reason = sceneFailure(failure);
+    if (this.props.retryContextOnly && reason !== "webgl") throw failure;
+    const { fallback } = this.props;
+    return typeof fallback === "function"
+      ? fallback(reason, () => this.setState({ failure: null }))
+      : fallback;
   }
+}
+
+// Retry context creation once with a smaller buffer and no MSAA. A second
+// failure reaches the outer boundary, which keeps the playable board available.
+function BoardScene(props: ComponentProps<typeof LazyBoard>) {
+  const [light, setLight] = useState(false);
+  if (light) return <LazyBoard {...props} lowGraphics />;
+  return (
+    <SceneBoundary
+      onError={() => setLight(true)}
+      fallback={null}
+      retryContextOnly
+    >
+      <LazyBoard {...props} />
+    </SceneBoundary>
+  );
 }
 function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
   useLocale();
@@ -231,6 +291,86 @@ function Logo({ small = false }: { small?: boolean }) {
   );
 }
 
+function useTurnStatus(game: PublicState, own: number | null) {
+  const { busy } = useDirector();
+  const [motionEvent, setMotionEvent] = useState<Extract<
+    GameEvent,
+    { type: "DiceRolled" | "PlayerMoved" | "CardDrawn" }
+  > | null>(null);
+  useEffect(
+    () =>
+      director.registerPresenter({
+        async animate(event) {
+          setMotionEvent(
+            event.type === "DiceRolled" ||
+              event.type === "PlayerMoved" ||
+              event.type === "CardDrawn"
+              ? event
+              : null,
+          );
+        },
+        cancel() {
+          setMotionEvent(null);
+        },
+        snap() {
+          setMotionEvent(null);
+        },
+      }),
+    [],
+  );
+  const event = busy ? motionEvent : null;
+  const actor = event?.seat ?? game.pending?.seat ?? game.activeSeat;
+  const kind = game.pending?.kind;
+  const actions = {
+    buy: "🏠 Chọn mua nhà",
+    build: "🏠 Nâng cấp",
+    buyout: "🏠 Mua lại",
+    auction: "Đấu giá",
+    island: "Chọn cách ra tù",
+    travel: "✈️ Chọn điểm đến",
+    host: "🎤 Chọn nơi diễn",
+    "card-target": "Chọn mục tiêu",
+    "rent-card": "Chọn thẻ thuê",
+    "tai-xiu": "🎲 Chơi Tài Xỉu",
+    sell: "Chọn đất bán",
+    roll: actor === own ? "🎲 Đến lượt bạn" : "🎲 Chờ gieo",
+  };
+  const vi =
+    game.pause?.kind === "paused"
+      ? "⏸ Tạm dừng"
+      : event?.type === "PlayerMoved"
+        ? "🚶 Di chuyển"
+        : event?.type === "CardDrawn"
+          ? "🎴 Rút thẻ"
+          : event?.type === "DiceRolled"
+            ? "🎲 Đang gieo"
+            : busy || !kind
+              ? "Đang xử lý"
+              : actions[kind];
+  const start = game.startingTurnOrder.indexOf(game.activeSeat);
+  const order = [
+    ...game.startingTurnOrder.slice(start),
+    ...game.startingTurnOrder.slice(0, start),
+  ];
+  const list = order
+    .map((seat) => game.players.find((p) => p.seat === seat))
+    .filter((p) => p && !p.bankrupt);
+  const remaining = list.filter(
+    (p) =>
+      p &&
+      p.seat !== game.activeSeat &&
+      game.roundSeatsRemaining.includes(p.seat),
+  );
+  const lastRound =
+    game.config.timeLimitMinutes !== null &&
+    game.round >= game.config.roundLimit;
+  const skips = game.config.trollSkills || game.config.trollChance;
+  const upcoming = [
+    ...remaining,
+    ...(lastRound ? [] : list.filter((p) => !remaining.includes(p))),
+  ].find((p) => p && p.seat !== game.activeSeat && !(skips && p.skipNextTurn));
+  return { actor, label: t("En jeu", "Playing", vi), next: upcoming?.seat };
+}
 function YourTurnChime({
   isOwnTurn,
   turnKey,
@@ -476,6 +616,7 @@ function victoryReason(kind: WinKind) {
 }
 
 function MatchResults({
+  game,
   players,
   result,
   leader,
@@ -488,6 +629,7 @@ function MatchResults({
   winnerGlbId,
   winnerAllowCustom,
 }: {
+  game: PublicState;
   players: readonly PlayerState[];
   result: NonNullable<PublicState["result"]>;
   /** Only the room leader brings everyone back for another game. */
@@ -593,6 +735,7 @@ function MatchResults({
           </li>
         ))}
       </ol>
+      {game.config.tetGala && <TetAwards game={game} />}
       {leader ? (
         <ReturnToLobby
           finished
@@ -633,7 +776,42 @@ function MatchResults({
   );
 }
 
+function BoardRecovery({
+  reason,
+  retry,
+}: {
+  reason: SceneFailure;
+  retry: () => void;
+}) {
+  const reload = reason === "download";
+  return (
+    <div className="flat-board-note board-recovery">
+      <span role="status">
+        {reason === "webgl"
+          ? t(
+              "WebGL 2 indisponible. Vérifiez l’accélération graphique.",
+              "WebGL 2 unavailable. Check graphics acceleration.",
+              "Không mở được WebGL 2. Hãy kiểm tra tăng tốc đồ họa.",
+            )
+          : t(
+              "Plateau 3D indisponible.",
+              "3D board unavailable.",
+              "Chưa tải được bàn cờ 3D.",
+            )}
+      </span>
+      <button
+        type="button"
+        onClick={reload ? () => window.location.reload() : retry}
+      >
+        {reload
+          ? t("Recharger la page", "Reload page", "Tải lại trang")
+          : t("Réessayer en 3D", "Retry 3D", "Thử lại 3D")}
+      </button>
+    </div>
+  );
+}
 function BoardFallback({
+  recovery,
   state,
   onSelect,
   saleTargets,
@@ -643,22 +821,50 @@ function BoardFallback({
   picked,
   config,
 }: {
+  recovery?: ReactNode;
   state: PublicState | null;
   onSelect: (tile: number) => void;
   saleTargets?: readonly number[];
-  saleSelected?: number | null;
+  saleSelected?: readonly number[];
   saleBlocked?: boolean;
   targets?: readonly number[] | null;
   picked?: number | null;
   config?: GameConfig;
 }) {
+  const finishTiles = useMemo(() => lineFinishTiles(state), [state]);
   const choices = targets ?? saleTargets;
-  const chosen = targets != null ? picked : saleSelected;
+  const routeRef = useRef<HTMLElement>(null);
+  const activeSeat = state?.activeSeat;
+  const followTile =
+    choices == null
+      ? state?.players.find((player) => player.seat === activeSeat)?.position
+      : undefined;
+  useEffect(() => {
+    const route = routeRef.current;
+    if (
+      !route ||
+      followTile == null ||
+      route.scrollHeight <= route.clientHeight
+    )
+      return;
+    const cell = route.querySelector<HTMLElement>(
+      `[data-route-tile="${followTile}"]`,
+    );
+    if (!cell) return;
+    // Scroll only this list, never the browser viewport or the 3D camera.
+    const top =
+      cell.getBoundingClientRect().top - route.getBoundingClientRect().top;
+    if (top < 0 || top + cell.offsetHeight > route.clientHeight) {
+      route.scrollTop += top - (route.clientHeight - cell.offsetHeight) / 2;
+    }
+  }, [followTile]);
+
   const boardConfig = state?.config ?? config;
   const side = getBoard(boardConfig).length / 4;
   const large = side > 8;
   return (
     <section
+      ref={routeRef}
       className="flat-board"
       data-route={large ? side : undefined}
       style={{ "--cells": side + 1 } as CSSProperties}
@@ -670,6 +876,7 @@ function BoardFallback({
         "Bàn cờ dễ tiếp cận",
       )}
     >
+      {recovery}
       {state?.status === "active" && <FlatDice />}
       {large ? (
         <>
@@ -731,12 +938,18 @@ function BoardFallback({
           </div>
         </>
       ) : (
-        <p className="flat-board-note">
-          {t("Vue légère du plateau", "Simple board view", "Bàn cờ đơn giản")}
-        </p>
+        !recovery && (
+          <p className="flat-board-note">
+            {t("Vue légère du plateau", "Simple board view", "Bàn cờ đơn giản")}
+          </p>
+        )
       )}
       {getBoard(boardConfig).map((tile) => {
         const property = state ? getProperty(state, tile.index) : null;
+        const impact =
+          state?.status === "active" && state.config.partyEffects !== false
+            ? siteColor(state.worldEvent, property)
+            : undefined;
         const owner = property?.owner;
         const i = tile.index,
           edge = Math.floor(i / side),
@@ -750,6 +963,7 @@ function BoardFallback({
           <ActionButton
             type="button"
             key={tile.index}
+            data-route-tile={tile.index}
             style={
               {
                 ...(large
@@ -769,16 +983,36 @@ function BoardFallback({
                     }
                   : {}),
                 "--tile-color": tileColor(tile.index, boardConfig),
+                ...(impact ? { boxShadow: "inset 0 0 0 3px " + impact } : {}),
                 "--owner-color":
                   owner != null ? PLAYER_COLORS[owner] : undefined,
               } as CSSProperties
+            }
+            data-raised={property?.roadblock}
+            data-line-finish={
+              finishTiles.has(i) || property?.roadblock || undefined
+            }
+            aria-description={
+              property?.roadblock
+                ? t("Route barrée", "Blocked road", "Đường bị nâng")
+                : finishTiles.has(i)
+                  ? t(
+                      "Dernière case pour gagner la ligne",
+                      "Last property for a line win",
+                      "Ô cuối để thắng hàng",
+                    )
+                  : undefined
             }
             data-edge={edge}
             data-corner={offset === 0}
             data-sale={saleTargets?.includes(tile.index) || undefined}
             data-pick={targets?.includes(tile.index) || undefined}
             aria-pressed={
-              choices?.includes(tile.index) ? chosen === tile.index : undefined
+              choices?.includes(tile.index)
+                ? targets != null
+                  ? picked === tile.index
+                  : saleSelected?.includes(tile.index)
+                : undefined
             }
             aria-label={
               state && saleTargets?.includes(tile.index)
@@ -825,16 +1059,21 @@ function BoardFallback({
             <span>
               {state?.worldEvent?.kind !== "lightning" &&
                 state?.worldEvent?.tiles.includes(i) &&
-                disasterIcon(state.worldEvent.kind)}
-              {state?.wanted?.checkpoint === i
-                ? "🚧"
-                : cut
-                  ? "⚡"
-                  : concert
-                    ? "🎤"
-                    : state?.festivalTiles.includes(i)
-                      ? "★"
-                      : ""}
+                disasterIcon(state.worldEvent.kind) && (
+                  <EventArt kind={state.worldEvent.kind} />
+                )}
+
+              {state?.wanted?.checkpoint === i ? (
+                <EventArt kind="gate" />
+              ) : cut ? (
+                <EventArt kind="lightning" />
+              ) : concert ? (
+                <EventArt kind="concert" />
+              ) : state?.festivalTiles.includes(i) ? (
+                "★"
+              ) : (
+                ""
+              )}
               {tileName(tile.index, boardConfig)}
             </span>
             {state && (
@@ -847,13 +1086,15 @@ function BoardFallback({
                       title={p.name}
                       style={{ background: PLAYER_COLORS[p.seat] }}
                     >
-                      {state.wanted?.seat === p.seat
-                        ? "🚓"
-                        : state.worldEvent?.kind === "flood" &&
-                            state.config.partyEffects !== false &&
-                            state.config.vietnamEvents !== false
-                          ? "🛶"
-                          : p.seat + 1}
+                      {state.wanted?.seat === p.seat ? (
+                        <EventArt kind="police" />
+                      ) : state.worldEvent?.kind === "flood" &&
+                        state.config.partyEffects !== false &&
+                        state.config.vietnamEvents !== false ? (
+                        <EventArt kind="boat" />
+                      ) : (
+                        p.seat + 1
+                      )}
                       <FlatHit seat={p.seat} />
                     </i>
                   ))}
@@ -1097,6 +1338,21 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
             `cắt điện tại ${tileName(event.tile, state.config)}`,
           )}{" "}
           ({owner(event.tile)})
+        </>,
+      );
+    case "RoadblockChanged":
+      return entry(
+        "shield",
+        <>
+          {name(event.seat)}{" "}
+          {event.raised
+            ? t(
+                "installe une barrière à",
+                "raised a barrier at",
+                "nâng đường tại",
+              )
+            : t("est arrêté à", "was stopped at", "bị chặn tại")}{" "}
+          {tileName(event.tile, state.config)}
         </>,
       );
     case "ShieldRaised":
@@ -1627,7 +1883,7 @@ function MatchView({
   const [saleSelection, setSaleSelection] = useState<{
     gameId: string;
     pending: PublicState["pending"];
-    tile: number;
+    tiles: readonly number[];
   } | null>(null);
   const overlayTrigger = useRef<HTMLButtonElement | null>(null);
   const toolRef = useRef<HTMLElement | null>(null);
@@ -1724,6 +1980,7 @@ function MatchView({
     ? authoritativeSeat
     : own;
   const sharedScreen = mySeats.length > 1;
+  const turn = useTurnStatus(game, sharedScreen ? null : own);
   const leader = own !== null && own === room.lobby?.hostSeat;
   const leaderName = room.lobby?.seats.find(
     (entry) => entry.seat === room.lobby?.hostSeat,
@@ -1760,10 +2017,20 @@ function MatchView({
     room.connection === "online" &&
     saleSelection?.gameId === authoritative.gameId &&
     saleSelection.pending === salePending &&
-    saleTargets.includes(saleSelection.tile)
-      ? saleSelection.tile
-      : null;
-  const decisionSelected = salePending ? saleSelected : selected;
+    saleSelection.tiles.every((tile) => saleTargets.includes(tile))
+      ? saleSelection.tiles
+      : [];
+  const decisionSelected = salePending
+    ? (saleSelected.at(-1) ?? null)
+    : selected;
+  function selectSales(tiles: readonly number[]) {
+    if (!salePending || saleBlocked) return;
+    setSaleSelection({
+      gameId: authoritative.gameId,
+      pending: salePending,
+      tiles,
+    });
+  }
   // Travel, festival and card choices are answered by clicking the board.
   const decisionState = serverState ?? game;
   const picking =
@@ -1830,11 +2097,11 @@ function MatchView({
   function inspectTile(tile: number) {
     if (salePending) {
       if (saleBlocked || !saleTargets.includes(tile)) return;
-      setSaleSelection({
-        gameId: authoritative.gameId,
-        pending: salePending,
-        tile,
-      });
+      selectSales(
+        saleSelected.includes(tile)
+          ? saleSelected.filter((t) => t !== tile)
+          : [...saleSelected, tile],
+      );
       setInspectorOpen(false);
       setTool(null);
       return;
@@ -1902,7 +2169,7 @@ function MatchView({
     };
   }, []);
   return (
-    <>
+    <MatchLooks.Provider value={{ ids: seatGlbIds, local: mySeats }}>
       <div className="board-stage">
         <SceneBoundary
           onError={() => setBoardZoomAvailable(false)}
@@ -1932,6 +2199,7 @@ function MatchView({
           >
             <BoardScene
               key={game.config.boardRule}
+              viewerSeat={sharedScreen ? null : own}
               state={game}
               houseSeats={room.lobby?.seats}
               glbIds={seatGlbIds}
@@ -1950,6 +2218,7 @@ function MatchView({
               onWebGlAvailableChange={setBoardZoomAvailable}
               lowGraphics={lowGraphics}
               onRollAnchor={setRollAnchor}
+              saleSelected={saleSelected}
               saleSeat={salePending ? salePending.seat : undefined}
               saleBlocked={saleBlocked}
               onPrisonMoment={setPrisonMoment}
@@ -2016,7 +2285,7 @@ function MatchView({
         </div>
       )}
       <Weather state={game} />
-      <WorldNotice state={game} />
+      <WorldNotice state={game} own={sharedScreen ? null : own} />
       <Suspense fallback={null}>
         <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
       </Suspense>
@@ -2223,8 +2492,20 @@ function MatchView({
         aria-label={t("Joueurs de la partie", "Players", "Người chơi")}
       >
         {game.players.map((player) => {
-          const active =
-            decidingSeat === player.seat && game.status === "active";
+          const active = turn.actor === player.seat && game.status === "active";
+          const order = game.turnOrder.indexOf(player.seat) + 1;
+          const next =
+            game.status === "active" && !active && turn.next === player.seat;
+          const activity = active
+            ? turn.label
+            : next
+              ? t("À suivre", "Up next", "Sắp đến lượt")
+              : null;
+          const turnsLeft = Math.max(
+            1,
+            ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes -
+              player.islandTurns,
+          );
           const speech = room.chat.findLast(
             (line) => line.seat === player.seat && line.name === player.name,
           );
@@ -2255,8 +2536,24 @@ function MatchView({
                 )
               )}
               <div
-                className={player.onIsland ? "avatar-prison-wrap" : undefined}
+                className={
+                  player.onIsland
+                    ? "turn-avatar avatar-prison-wrap"
+                    : "turn-avatar"
+                }
               >
+                {game.status === "active" && order > 0 && !player.bankrupt && (
+                  <span
+                    className="roll-number"
+                    title={
+                      t("Ordre de jeu", "Roll order", "Thứ tự gieo") +
+                      " · " +
+                      order
+                    }
+                  >
+                    {order}
+                  </span>
+                )}
                 {own !== null &&
                 game.config.partyThrows !== false &&
                 game.status === "active" ? (
@@ -2289,16 +2586,24 @@ function MatchView({
                   <>
                     <span className="avatar-prison-bars" aria-hidden="true" />
                     <span className="prison-turns-badge">
-                      {t(
-                        `${Math.max(1, ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes - player.islandTurns)} tours`,
-                        `${Math.max(1, ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes - player.islandTurns)} left`,
-                        `Còn ${Math.max(1, ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes - player.islandTurns)} lượt`,
-                      )}
+                      <span className="prison-short" aria-hidden="true">
+                        {turnsLeft}
+                      </span>
+                      <span className="prison-full">
+                        {t(
+                          `${turnsLeft} tours`,
+                          `${turnsLeft} left`,
+                          `Còn ${turnsLeft} lượt`,
+                        )}
+                      </span>
                     </span>
                   </>
                 )}
               </div>
-              <div className="player-card-body">
+              <div
+                className="player-card-body"
+                ref={player.seat === 3 ? reserveChatSpace : undefined}
+              >
                 <div className="player-name-row">
                   <strong title={player.name}>{player.name}</strong>
                   {player.heldCards.length > 0 && (
@@ -2329,8 +2634,12 @@ function MatchView({
                 </div>
                 <TurnTimer
                   // A new decision restarts the bar, even for the same seat.
-                  key={active ? game.pending?.deadline : "idle"}
-                  pending={active ? game.pending : null}
+                  key={
+                    decidingSeat === player.seat
+                      ? game.pending?.deadline
+                      : "idle"
+                  }
+                  pending={decidingSeat === player.seat ? game.pending : null}
                   config={game.config}
                   pausedAt={pausedAt}
                 />
@@ -2347,6 +2656,12 @@ function MatchView({
                   </span>
                   <MoneyCounter value={player.cash} />
                 </div>
+                {activity && (
+                  <div className="seat-activity" data-next={next} role="status">
+                    <span className="sr-only">{player.name} </span>
+                    {activity}
+                  </div>
+                )}
                 <PlayerStatuses state={game} player={player} />
               </div>
               {mySeats.includes(player.seat) && !player.bankrupt && (
@@ -2382,6 +2697,7 @@ function MatchView({
             transition={{ duration: reducedMotion ? 0 : 0.35 }}
           >
             <MatchResults
+              game={game}
               players={game.players}
               result={game.result}
               leader={leader}
@@ -2450,6 +2766,8 @@ function MatchView({
                 randomness={room.randomness}
                 obscured={pauseOpen || pausedAt !== null}
                 selected={decisionSelected}
+                saleTiles={saleSelected}
+                onSaleTiles={selectSales}
                 onSelect={salePending ? inspectTile : onSelect}
                 picked={picked}
                 onPick={choosePick}
@@ -2655,50 +2973,53 @@ function MatchView({
         />
       )}
       {pauseOpen && (
-        <PauseMenu
-          initialSettingsTab={pauseSettingsTab}
-          rules={{ config, disabled: true, onChange: () => {} }}
-          willPause={menuPauses}
-          returnFocus={overlayTrigger}
-          game={authoritative}
-          mySeats={mySeats}
-          blocked={pauseBlocked}
-          solo={solo}
-          error={room.error}
-          onRequestPause={() => {
-            if (pauseSeat !== null)
-              room.act({ type: "RequestPause" }, pauseSeat);
-          }}
-          onVote={(seat, accept) =>
-            room.act({ type: "VotePause", accept }, seat)
-          }
-          onResume={() => {
-            if (pauseSeat !== null) room.act({ type: "ResumeGame" }, pauseSeat);
-            setPauseOpen(false);
-          }}
-          onClose={() => {
-            setPauseOpen(false);
-          }}
-          onLeave={() => {
-            setPauseOpen(false);
-            onLeave();
-          }}
-          onViewReset={onViewReset}
-          zoomAvailable={boardZoomAvailable}
-          streamer={streamer}
-          onStreamerChange={onStreamerChange}
-          debugAvailable={debug}
-          connection={room.connection}
-          ping={cloudflarePing}
-          roomDebug={room.roomDebug}
-          ownSeat={own}
-          onDebugActiveChange={room.setDebugActive}
-          bank={{
-            received: authoritative.bankReceived,
-            paidOut: authoritative.bankPaidOut,
-            balance: authoritative.bankReceived - authoritative.bankPaidOut,
-          }}
-        />
+        <Suspense fallback={null}>
+          <PauseMenu
+            initialSettingsTab={pauseSettingsTab}
+            rules={{ config, disabled: true, onChange: () => {} }}
+            willPause={menuPauses}
+            returnFocus={overlayTrigger}
+            game={authoritative}
+            mySeats={mySeats}
+            blocked={pauseBlocked}
+            solo={solo}
+            error={room.error}
+            onRequestPause={() => {
+              if (pauseSeat !== null)
+                room.act({ type: "RequestPause" }, pauseSeat);
+            }}
+            onVote={(seat, accept) =>
+              room.act({ type: "VotePause", accept }, seat)
+            }
+            onResume={() => {
+              if (pauseSeat !== null)
+                room.act({ type: "ResumeGame" }, pauseSeat);
+              setPauseOpen(false);
+            }}
+            onClose={() => {
+              setPauseOpen(false);
+            }}
+            onLeave={() => {
+              setPauseOpen(false);
+              onLeave();
+            }}
+            onViewReset={onViewReset}
+            zoomAvailable={boardZoomAvailable}
+            streamer={streamer}
+            onStreamerChange={onStreamerChange}
+            debugAvailable={debug}
+            connection={room.connection}
+            ping={cloudflarePing}
+            roomDebug={room.roomDebug}
+            ownSeat={own}
+            onDebugActiveChange={room.setDebugActive}
+            bank={{
+              received: authoritative.bankReceived,
+              paidOut: authoritative.bankPaidOut,
+              balance: authoritative.bankReceived - authoritative.bankPaidOut,
+            }}
+          />
+        </Suspense>
       )}
       {debug && getBoard(game.config).length === 32 && (
         <div id="frame-monitor" className="frame-monitor">
@@ -2709,8 +3030,29 @@ function MatchView({
           )}
         </div>
       )}
-    </>
+    </MatchLooks.Provider>
   );
+}
+
+// Safari can magnify the document even when viewport zoom is disabled.
+// Preserve Pointer Events for the 3D scene and native one-finger list scrolling.
+function keepMatchInViewport(shell: HTMLElement | null) {
+  if (!shell) return;
+  const preventGesture = (event: Event) => {
+    if (window.innerWidth <= 1050 && event.cancelable) event.preventDefault();
+  };
+  const preventPagePinch = (event: TouchEvent) => {
+    if (event.touches.length > 1) preventGesture(event);
+  };
+  const options = { capture: true, passive: false };
+  shell.addEventListener("gesturestart", preventGesture, options);
+  shell.addEventListener("gesturechange", preventGesture, options);
+  shell.addEventListener("touchmove", preventPagePinch, options);
+  return () => {
+    shell.removeEventListener("gesturestart", preventGesture, true);
+    shell.removeEventListener("gesturechange", preventGesture, true);
+    shell.removeEventListener("touchmove", preventPagePinch, true);
+  };
 }
 
 function App() {
@@ -2802,6 +3144,7 @@ function App() {
     boardZoom: zoom,
     boardViewLocked: viewLocked,
     graphics,
+    tetTheme = true,
   } = useSettings();
   const lowGraphics = graphics === "low";
   const [viewResetKey, setViewResetKey] = useState(0);
@@ -3101,6 +3444,8 @@ function App() {
     worldTourRule: room.lobby?.worldTourRule ?? "free-and-own",
     fourResortRent: room.lobby?.fourResortRent ?? true,
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
+    tetGala: room.lobby ? room.lobby.tetGala === true : true,
+    housePranks: room.lobby ? room.lobby.housePranks === true : true,
     trollChance: room.lobby ? room.lobby.trollChance === true : true,
     marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
     sellBeyondDebt: room.lobby ? room.lobby.sellBeyondDebt === true : true,
@@ -3141,6 +3486,7 @@ function App() {
     room.lobby?.seats.filter((seat) => seat.control !== null).length ?? 0;
   return (
     <main
+      ref={isGame ? keepMatchInViewport : undefined}
       onPointerDownCapture={unlockSound}
       onKeyDownCapture={unlockSound}
       data-route={
@@ -3150,8 +3496,10 @@ function App() {
       }
       data-scenery={scenery}
       className={isGame ? "game-shell" : "lobby-shell"}
+      data-tet-theme={tetTheme && (lowGraphics ? "still" : "festive")}
       data-reduced-motion={reducedMotion}
     >
+      {tetTheme && !isGame && <div className="tet-trim" aria-hidden="true" />}
       <StartOrderMoment />
       {isGame && (
         <button
@@ -3171,6 +3519,7 @@ function App() {
         <header className="topbar">
           <span className="brand-button">
             <Logo small={Boolean(isGame)} />
+            {tetTheme && <span className="tet-seal">Tết</span>}
           </span>
           <div className="topbar-right">
             <StreamerToggle enabled={streamer} onChange={changeStreamer} />
@@ -3243,11 +3592,17 @@ function App() {
               </span>
               <h1>{t("Nouvelle partie", "New game", "Ván mới")}</h1>
               <p className="welcome-intro">
-                {t(
-                  "Achetez. Construisez. Améliorez. Encaissez.",
-                  "Buy. Build. Upgrade. Collect.",
-                  "Mua đất. Xây nhà. Nâng cấp. Thu tiền.",
-                )}
+                {tetTheme
+                  ? t(
+                      "Lancez les dés du Têt !",
+                      "Roll for good fortune this Tết!",
+                      "Gieo xúc xắc, đón lộc đầu năm!",
+                    )
+                  : t(
+                      "Achetez. Construisez. Améliorez. Encaissez.",
+                      "Buy. Build. Upgrade. Collect.",
+                      "Mua đất. Xây nhà. Nâng cấp. Thu tiền.",
+                    )}
               </p>
               <div className="map-choice">
                 {(["vietnam", "world"] as const).map((map) => (
@@ -3413,13 +3768,14 @@ function App() {
               )}
               <SceneBoundary
                 onError={() => setPreviewZoomAvailable(false)}
-                fallback={
+                fallback={(reason, retry) => (
                   <BoardFallback
+                    recovery={<BoardRecovery reason={reason} retry={retry} />}
                     state={null}
                     config={previewConfig}
                     onSelect={setSelected}
                   />
-                }
+                )}
               >
                 <Suspense
                   fallback={
@@ -3456,9 +3812,10 @@ function App() {
             </div>
             {invitationCode === null && (
               <div className="welcome-quick-settings">
-                <span className="welcome-setup-title">
+                <div className="welcome-setup-title">
                   {t("Réglages rapides", "Quick settings", "Cài đặt nhanh")}
-                </span>
+                </div>
+                <WeatherSetting config={config} onChange={setConfig} />
                 <QuickSettings config={config} onChange={setConfig} />
               </div>
             )}
@@ -3467,10 +3824,23 @@ function App() {
       ) : !game ? (
         <section className="room-lobby">
           <div className="room-lobby-main">
-            <span className="travel-stamp">
-              <Icon name="people" size={17} />
-              {t("Salle de jeu", "Game room", "Phòng chơi")}
-            </span>
+            <div className="room-heading">
+              {" "}
+              <span className="travel-stamp">
+                <Icon name="people" size={17} />
+                {t("Salle de jeu", "Game room", "Phòng chơi")}
+              </span>
+              <div className="lobby-connection" role="status">
+                <span className="connection-dot" data-state={room.connection} />
+                {room.connection === "online"
+                  ? t("Salle connectée", "Room connected", "Đã kết nối phòng")
+                  : t(
+                      "Connexion à votre salle…",
+                      "Connecting to your room…",
+                      "Đang kết nối phòng…",
+                    )}
+              </div>
+            </div>{" "}
             <h1>{t("Joueurs", "Players", "Người chơi")}</h1>
             <p className="welcome-intro">
               {t(
@@ -3507,25 +3877,28 @@ function App() {
               onToggle={room.allowSpectators}
               onCopy={() => void copyWatch()}
             />
-            <ThemeChoice tiles={getBoard(previewConfig).length} />
-            {lobbyCustomGlbSeats.map((seat) => {
-              const person = room.lobby?.seats.find((s) => s.seat === seat);
-              return (
-                <HouseChoice
-                  key={seat}
-                  label={
-                    lobbyCustomGlbSeats.length > 1 ? person?.name : undefined
-                  }
-                  seat={seat}
-                  value={person?.houseStyle ?? "auto"}
-                  disabled={room.pending || roomOffline}
-                  onChange={(style) => {
-                    if (room.houseStyle(seat, style) && seat === you)
-                      setHouseStyle(style);
-                  }}
-                />
-              );
-            })}
+            <div className="room-scenery">
+              {" "}
+              <ThemeChoice tiles={getBoard(previewConfig).length} />
+              {lobbyCustomGlbSeats.map((seat) => {
+                const person = room.lobby?.seats.find((s) => s.seat === seat);
+                return (
+                  <HouseChoice
+                    key={seat}
+                    label={
+                      lobbyCustomGlbSeats.length > 1 ? person?.name : undefined
+                    }
+                    seat={seat}
+                    value={person?.houseStyle ?? "auto"}
+                    disabled={room.pending || roomOffline}
+                    onChange={(style) => {
+                      if (room.houseStyle(seat, style) && seat === you)
+                        setHouseStyle(style);
+                    }}
+                  />
+                );
+              })}
+            </div>{" "}
             <LobbySeats
               onCharacter={room.character}
               lobby={room.lobby}
@@ -3598,26 +3971,44 @@ function App() {
               />
             )}
             {leader && (
-              <>
-                <p className="lobby-count" role="status">
-                  {seated < ECONOMY.minimumPlayers
+              <p className="lobby-count" role="status">
+                {seated < ECONOMY.minimumPlayers
+                  ? t(
+                      "Il faut au moins 2 joueurs : ajoutez un bot ou invitez un ami.",
+                      "At least 2 players are needed: add a bot or invite a friend.",
+                      "Cần ít nhất 2 người. Hãy thêm máy hoặc mời bạn bè.",
+                    )
+                  : seated < (config.capacity ?? 4)
                     ? t(
-                        "Il faut au moins 2 joueurs : ajoutez un bot ou invitez un ami.",
-                        "At least 2 players are needed: add a bot or invite a friend.",
-                        "Cần ít nhất 2 người. Hãy thêm máy hoặc mời bạn bè.",
+                        `Partie à ${seated} joueurs. Les places libres resteront vides.`,
+                        `${seated}-player game. Open seats will stay empty.`,
+                        `Ván ${seated} người. Ghế trống sẽ được giữ nguyên.`,
                       )
-                    : seated < (config.capacity ?? 4)
-                      ? t(
-                          `Partie à ${seated} joueurs. Les places libres resteront vides.`,
-                          `${seated}-player game. Open seats will stay empty.`,
-                          `Ván ${seated} người. Ghế trống sẽ được giữ nguyên.`,
-                        )
-                      : t(
-                          `Partie à ${seated} joueurs.`,
-                          `${seated}-player game.`,
-                          `Ván ${seated} người.`,
-                        )}
-                </p>
+                    : t(
+                        `Partie à ${seated} joueurs.`,
+                        `${seated}-player game.`,
+                        `Ván ${seated} người.`,
+                      )}
+              </p>
+            )}
+            {!leader && you !== null && (
+              <p className="waiting-host">
+                <span className="spinner" />
+                {t(
+                  `En attente du démarrage par ${leaderName ?? "le chef de salle"}.`,
+                  `Waiting for ${leaderName ?? "the room leader"} to start.`,
+                  `Đợi ${leaderName ?? "the room leader"} bắt đầu.`,
+                )}
+              </p>
+            )}
+            {you === null && room.you && room.you.spectator && (
+              <WatchBanner lobby={room.lobby} name={room.you.spectator.name} />
+            )}
+            {you === null && room.you && !room.you.spectator && (
+              <WaitingNotice lobby={room.lobby} member={room.you.member} />
+            )}
+            <div className="room-actions">
+              {leader && (
                 <ActionButton
                   type="button"
                   className="button primary welcome-play"
@@ -3660,53 +4051,38 @@ function App() {
                     : t("Démarrer la partie", "Start game", "Bắt đầu")}
                   <Icon name="arrow" />
                 </ActionButton>
-              </>
-            )}
-            {!leader && you !== null && (
-              <p className="waiting-host">
-                <span className="spinner" />
-                {t(
-                  `En attente du démarrage par ${leaderName ?? "le chef de salle"}.`,
-                  `Waiting for ${leaderName ?? "the room leader"} to start.`,
-                  `Đợi ${leaderName ?? "the room leader"} bắt đầu.`,
-                )}
-              </p>
-            )}
-            {you === null && room.you && room.you.spectator && (
-              <WatchBanner lobby={room.lobby} name={room.you.spectator.name} />
-            )}
-            {you === null && room.you && !room.you.spectator && (
-              <WaitingNotice lobby={room.lobby} member={room.you.member} />
-            )}
-            <button
-              type="button"
-              className="settings-trigger"
-              aria-haspopup="dialog"
-              aria-expanded={homeSettingsTab === "rules"}
-              onClick={() => setHomeSettingsTab("rules")}
-            >
-              <Icon name="sliders" size={21} />
-              <span className="settings-trigger-title">
-                {t("Règles de la partie", "Game rules", "Luật chơi")}
-              </span>
-              <span className="settings-trigger-hint">
-                {leader
-                  ? t("Personnaliser", "Customize", "Tùy chỉnh")
-                  : t("Consulter", "View", "Xem")}
-              </span>
-              <Icon name="arrow" size={17} />
-            </button>
+              )}{" "}
+              <button
+                type="button"
+                className="settings-trigger"
+                aria-haspopup="dialog"
+                aria-expanded={homeSettingsTab === "rules"}
+                onClick={() => setHomeSettingsTab("rules")}
+              >
+                <Icon name="sliders" size={21} />
+                <span className="settings-trigger-title">
+                  {t("Règles de la partie", "Game rules", "Luật chơi")}
+                </span>
+                <span className="settings-trigger-hint">
+                  {leader
+                    ? t("Personnaliser", "Customize", "Tùy chỉnh")
+                    : t("Consulter", "View", "Xem")}
+                </span>
+                <Icon name="arrow" size={17} />
+              </button>
+            </div>
           </div>
           <div className="room-preview">
             <SceneBoundary
               onError={() => setPreviewZoomAvailable(false)}
-              fallback={
+              fallback={(reason, retry) => (
                 <BoardFallback
+                  recovery={<BoardRecovery reason={reason} retry={retry} />}
                   state={null}
                   config={previewConfig}
                   onSelect={setSelected}
                 />
-              }
+              )}
             >
               <Suspense
                 fallback={
@@ -3769,10 +4145,15 @@ function App() {
       {game?.status === "active" &&
         game.worldEvent &&
         game.config.partyEffects !== false &&
+        (!game.worldEvent.midnight || (tetTheme && !lowGraphics)) &&
         !reducedMotion &&
         (game.worldEvent.kind !== "flood" ||
           game.config.vietnamEvents !== false) && (
-          <PartyShow key={game.round} game={game} event={game.worldEvent} />
+          <PartyShow
+            key={`${game.round}-${game.worldEvent.kind}`}
+            game={game}
+            event={game.worldEvent}
+          />
         )}
       {room.reactions.map((event) => (
         <ReactionFlight
@@ -3822,18 +4203,6 @@ function App() {
             {room.lobby?.spectators?.count}
           </div>
         )}
-      {credentials && !game && (
-        <div className="lobby-connection" role="status">
-          <span className="connection-dot" data-state={room.connection} />
-          {room.connection === "online"
-            ? t("Salle connectée", "Room connected", "Đã kết nối phòng")
-            : t(
-                "Connexion à votre salle…",
-                "Connecting to your room…",
-                "Đang kết nối phòng…",
-              )}
-        </div>
-      )}
       {room.error && (
         <div className="network-error" role="alert">
           <span>{room.error}</span>

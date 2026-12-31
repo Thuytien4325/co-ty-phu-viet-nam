@@ -130,8 +130,10 @@ const LOBBY_LIFETIME = 7_200_000;
  * 23 adds 20 funny Vietnamese Chance cards (see GameConfig.trollChance);
  * 27 lets players aim their skill cards (see GameConfig.skillTargets) and makes
  *    copied rent shields work (see GameConfig.copiedShields).
+ * 29 adds the ten-round Tết event and match awards.
+ * 28 adds building pranks and player-selected targets to new Chance decks.
  */
-const RULES_VERSION = 27;
+const RULES_VERSION = 29;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -159,7 +161,9 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 24 &&
     version !== 25 &&
     version !== 26 &&
-    version !== 27
+    version !== 27 &&
+    version !== 28 &&
+    version !== 29
   )
     throw new Error("Unsupported saved rules version");
   return {
@@ -172,6 +176,8 @@ function frozenRules(version: number | null, capacity = 4) {
     ...(version >= 26 ? { disasterRules: true } : {}),
     ...(version >= 25 ? { huntRules: true } : {}),
     ...(version >= 24 ? { partyRules: true } : {}),
+    ...(version >= 29 ? { tetGala: true } : {}),
+    ...(version >= 28 ? { housePranks: true } : {}),
     ...(version >= 23 ? { trollChance: true } : {}),
     ...(version >= 27 ? { copiedShields: true, skillTargets: true } : {}),
     auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
@@ -421,7 +427,9 @@ export class GameRoom extends DurableObject<Env> {
       (rulesVersion !== null && state.config.huntRules !== frozen.huntRules) ||
       // Saves through version 26 aim skill cards automatically.
       (rulesVersion !== null &&
-        (state.config.copiedShields !== frozen.copiedShields ||
+        (state.config.tetGala !== frozen.tetGala ||
+          state.config.housePranks !== frozen.housePranks ||
+          state.config.copiedShields !== frozen.copiedShields ||
           state.config.skillTargets !== frozen.skillTargets)) ||
       // Saves through version 22 have no troll Chance cards.
       (rulesVersion !== null &&
@@ -1489,8 +1497,13 @@ export class GameRoom extends DurableObject<Env> {
         return this.reject(socket, message.id, "decision-expired");
     }
     if (!pauseAction) {
-      const legal = legalActions(toPublic(saved.state), seat).some(
-        (action) => JSON.stringify(action) === JSON.stringify(message.action),
+      // legalActions lists single lots. Check the first lot here, then let
+      // applyAction validate the entire batch before any sale is applied.
+      const requested = message.action;
+      const legal = legalActions(toPublic(saved.state), seat).some((action) =>
+        requested.type === "Sell"
+          ? action.type === "Sell" && action.tile === requested.tile
+          : JSON.stringify(action) === JSON.stringify(requested),
       );
       if (!legal)
         return this.reject(
@@ -1670,7 +1683,7 @@ export class GameRoom extends DurableObject<Env> {
       if (
         (op.skill ?? 0) > 3 &&
         (this.readMeta<number>("rulesVersion") ?? 0) <
-          ((op.skill ?? 0) > 7 ? 20 : 19)
+          ((op.skill ?? 0) > 11 ? 28 : (op.skill ?? 0) > 7 ? 20 : 19)
       )
         return this.reject(socket, message.id, "bad-request");
       if (

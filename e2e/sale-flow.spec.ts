@@ -88,7 +88,8 @@ function saleGame(allProperties = false, reference = false): GameState {
         .filter((property) => property.owner === 0)
         .map((property) => property.tile),
       creditor: 1,
-      deadline: now + 60_000,
+      // This fixture exercises manual sales across repeated 4K resizes.
+      deadline: now + 180_000,
     },
     resolutionQueue: [{ kind: "finish" }],
   };
@@ -236,7 +237,7 @@ test("off-turn debtor selects highlighted cities on the board before confirming 
   const confirm = page.locator(".sale-confirm");
   await expect(confirm).toBeDisabled();
   await expect(page.locator(".sale-selection")).toContainText(
-    "Choisissez une ville",
+    "Sélectionnez un ou plusieurs biens",
   );
   await expect(page.locator(".decision-popup[open]")).toHaveCount(0);
   await expect(page.locator(".decision-sale select")).toHaveCount(0);
@@ -272,7 +273,11 @@ test("off-turn debtor selects highlighted cities on the board before confirming 
   await page.keyboard.press("Enter");
   await expect(quote(page, 11)).toBeFocused();
   await expect(quote(page, 11)).toHaveAttribute("aria-pressed", "true");
+  await expect(quote(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(confirm).toContainText("Vendre 2 biens");
+  await quote(page, 1).click();
   await expect(quote(page, 1)).toHaveAttribute("aria-pressed", "false");
+  await quote(page, 11).focus();
   await expect(page.locator(".sale-selection")).toContainText("Rome");
   await expect(page.locator(".sale-ledger")).toContainText("260 k");
   // A nonmodal sale keeps keyboard navigation on the board and its tools.
@@ -280,7 +285,8 @@ test("off-turn debtor selects highlighted cities on the board before confirming 
   await expect(quote(page, 25)).toBeFocused();
   await page.keyboard.press("Space");
   await expect(quote(page, 25)).toHaveAttribute("aria-pressed", "true");
-  await quote(page, 11).click();
+  await quote(page, 25).click();
+  await expect(confirm).toContainText("Vendre · 660 k");
 
   for (const size of [
     { width: 1280, height: 720 },
@@ -395,7 +401,7 @@ test.describe("standard animation playback", () => {
     await expect(page.locator(".sale-tile-quote")).toHaveCount(2);
     await expect(page.locator(".decision-sale")).toBeVisible();
     await expect(page.locator(".sale-selection")).toContainText(
-      "Choisissez une ville",
+      "Sélectionnez un ou plusieurs biens",
     );
     await expect(confirm).toBeDisabled();
     await expect(page.locator(".sale-ledger")).toContainText("190 k");
@@ -491,6 +497,13 @@ test("every city and resort sale quote remains clickable at each desktop size", 
     await page.screenshot({
       path: `.local/verification/sale-all-properties-${size.width}.png`,
     });
+    await page
+      .locator(".decision-sale")
+      .getByRole("button", { name: "Effacer", exact: true })
+      .click();
+    await expect(
+      page.locator('.sale-tile-quote[aria-pressed="true"]'),
+    ).toHaveCount(0);
   }
   expect(room.intents).toHaveLength(0);
   expect(room.errors).toEqual([]);
@@ -501,7 +514,6 @@ test("a recovered snapshot leaving liquidation restores normal board inspection"
 }) => {
   const room = await enterSaleRoom(page);
   await quote(page, 11).click();
-  const opponentCity = await boardTileClickPoint(page, 9);
   const saleState = room.state();
   room.snapshot({
     ...saleState,
@@ -523,7 +535,7 @@ test("a recovered snapshot leaving liquidation restores normal board inspection"
     "data-sale-active",
     "false",
   );
-  await page.mouse.click(opponentCity.x, opponentCity.y);
+  await clickBoardSpace(page, 9);
   await expect(page.locator(".city-card")).toBeVisible();
   await expect(page.locator("#city-card-title")).toHaveText("Porto");
   await page.keyboard.press("Escape");
@@ -558,6 +570,13 @@ test("combined country and reference sale targets stay usable through 4K", async
     await page.screenshot({
       path: `.local/verification/combined-reference-sale-${size.width}.png`,
     });
+    await page
+      .locator(".decision-sale")
+      .getByRole("button", { name: "Effacer", exact: true })
+      .click();
+    await expect(
+      page.locator('.sale-tile-quote[aria-pressed="true"]'),
+    ).toHaveCount(0);
   }
   expect(room.intents).toHaveLength(0);
   expect(room.errors).toEqual([]);
@@ -576,11 +595,9 @@ test("country travel and championship pick the same legal targets on the board a
   };
   for (const size of DESKTOP_SIZES) {
     await page.setViewportSize(size);
-    // Calibrate against the sale labels before changing the decision overlay.
+    // Closing the sales tray expands the board. Project clicks after each transition.
     room.snapshot(base);
     await expect(quote(page, 3)).toBeVisible();
-    const city = await boardTileClickPoint(page, 3);
-    const resort = await boardTileClickPoint(page, 4);
     room.snapshot({
       ...state,
       pending: {
@@ -593,10 +610,10 @@ test("country travel and championship pick the same legal targets on the board a
     });
     const destination = page.getByLabel("Destination", { exact: true });
     await expect(destination.locator("option:not([disabled])")).toHaveCount(2);
-    await page.mouse.click(city.x, city.y);
+    await clickBoardSpace(page, 3);
     await expect(destination).toHaveValue("3");
     await expect(page.locator(".decision-confirm")).toContainText("Paris");
-    await page.mouse.click(resort.x, resort.y);
+    await clickBoardSpace(page, 4);
     await expect(destination).toHaveValue("4");
     await expect(page.locator(".decision-confirm")).toContainText("Seychelles");
     await destination.selectOption("3");
@@ -624,11 +641,8 @@ test("country travel and championship pick the same legal targets on the board a
   }
   // The server owns the target list. Selecting a host remains reversible until
   // confirmation, then the same action is accepted by the authoritative engine.
-  const city = await (async () => {
-    room.snapshot(base);
-    await expect(quote(page, 3)).toBeVisible();
-    return boardTileClickPoint(page, 3);
-  })();
+  room.snapshot(base);
+  await expect(quote(page, 3)).toBeVisible();
   room.snapshot({
     ...state,
     championshipHost: null,
@@ -640,7 +654,7 @@ test("country travel and championship pick the same legal targets on the board a
     },
   });
   await expect(page.getByLabel("Ville hôte", { exact: true })).toBeVisible();
-  await page.mouse.click(city.x, city.y);
+  await clickBoardSpace(page, 3);
   await expect(page.getByLabel("Ville hôte", { exact: true })).toHaveValue("3");
   expect(room.intents).toHaveLength(0);
   await page.locator(".decision-confirm").click();

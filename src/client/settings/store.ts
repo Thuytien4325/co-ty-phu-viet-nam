@@ -4,6 +4,7 @@ import { BOARD_ZOOM, clampBoardZoom } from "../board-view.js";
 export type ClientSettings = {
   boardTheme?: BoardTheme;
   version: 1;
+  tetTheme?: boolean;
   lighting?: "auto" | "day" | "night";
   sound?: boolean;
   music?: boolean;
@@ -55,6 +56,9 @@ function validate(value: unknown, fallback: ClientSettings): ClientSettings {
   const record = value as Record<string, unknown>;
   return {
     version: 1,
+    ...(typeof record.tetTheme === "boolean"
+      ? { tetTheme: record.tetTheme }
+      : {}),
     ...(record.lighting === "auto" ||
     record.lighting === "day" ||
     record.lighting === "night"
@@ -142,10 +146,15 @@ const systemMotion =
     : null;
 let systemReducedMotion = systemMotion?.matches ?? false;
 
-export function nightAt(lighting: ClientSettings["lighting"], round = 1) {
+export function nightAt(
+  lighting: ClientSettings["lighting"],
+  round = 1,
+  midnight = false,
+) {
   return (
     lighting === "night" ||
-    (lighting !== "day" && Math.floor((Math.max(1, round) - 1) / 3) % 2 === 1)
+    (lighting !== "day" &&
+      (midnight || Math.floor((Math.max(1, round) - 1) / 3) % 2 === 1))
   );
 }
 export function getSettings(): ClientSettings {
@@ -169,6 +178,7 @@ function notifyMotion(previous: boolean) {
 
 function apply(next: ClientSettings) {
   if (
+    next.tetTheme === settings.tetTheme &&
     next.lighting === settings.lighting &&
     next.sound === settings.sound &&
     next.boardTheme === settings.boardTheme &&

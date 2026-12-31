@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   type PlayerState,
   type PublicState,
@@ -23,6 +23,12 @@ export function SkillSlot({
   player: PlayerState;
 }) {
   const tip = useId();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => setOpen(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   if (state.config.trollSkills !== true || player.skill === undefined)
     return null;
   const skill = player.skill;
@@ -30,7 +36,7 @@ export function SkillSlot({
   const targets = skillTargets(state, player.seat);
   const ready = !player.skillArmed && rest === 0 && targets?.length !== 0;
   const status = player.skillArmed
-    ? t("Active", "Active", "Đang bật")
+    ? t("Prochain loyer", "Next rent", "Chờ lần thuê tới")
     : rest > 0
       ? t(
           `Encore ${rest} manche${rest > 1 ? "s" : ""}`,
@@ -46,8 +52,27 @@ export function SkillSlot({
         type="button"
         className="skill-slot-card"
         aria-describedby={tip}
+        data-tip-open={open}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") setOpen(true);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setOpen(false);
+        }}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(":focus-visible")) setOpen(true);
+        }}
+        onBlur={() => setOpen(false)}
+        onClick={(e) => {
+          if (
+            e.nativeEvent instanceof PointerEvent &&
+            e.nativeEvent.pointerType === "touch"
+          )
+            setOpen((v) => !v);
+          else setOpen(true);
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") event.currentTarget.blur();
+          if (event.key === "Escape") setOpen(false);
         }}
       >
         <SkillCardArt index={skill} />

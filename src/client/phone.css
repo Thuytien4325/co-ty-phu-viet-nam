@@ -625,9 +625,9 @@
   .game-shell:has(.contextual-action > .sr-only):not(:has(.spectator-note))
     .phone-turn {
     position: absolute;
-    bottom: calc(var(--foot) / 2);
-    translate: -50% 50%;
-    left: 50%;
+    inset: auto 0 calc(var(--foot) / 2 - 26px);
+    margin-inline: auto;
+    width: max-content;
     z-index: 3;
     display: flex;
     align-items: center;
@@ -1000,7 +1000,8 @@
 @media (max-width: 1050px) and (orientation: landscape) {
   .game-shell {
     --rail: clamp(100px, 17vw, 168px);
-    --foot: calc(84px + var(--safe-b));
+    /* The meter shares the roll button so changing turns never resizes the canvas. */
+    --foot: calc(62px + var(--safe-b));
     --edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
   }
   .game-shell .player-roster {
@@ -1051,6 +1052,26 @@
         .roll-control
     ) {
     width: min(520px, calc(100vw - 2 * (var(--edge) + var(--rail))));
+    bottom: calc(8px + var(--safe-b));
+  }
+  .game-shell .contextual-action .decision-panel .roll-control .roll-button {
+    min-height: 50px;
+    padding: 3px 5px 18px;
+  }
+  .game-shell .contextual-action .roll-control .throw-strength {
+    inset: auto 0 0;
+    padding: 2px 6px;
+    gap: 4px;
+    border-radius: 0 0 10px 10px;
+    box-shadow: none;
+  }
+  .game-shell .contextual-action .throw-strength span {
+    flex: 1;
+    min-width: 12px;
+    height: 7px;
+  }
+  .game-shell .contextual-action .throw-strength b {
+    min-width: 28px;
   }
   .game-shell:is([data-route], :not([data-route])) > .world-notice {
     max-width: calc(100vw - 2 * (var(--edge) + var(--rail)));
@@ -1071,5 +1092,1073 @@
     box-shadow:
       0 0 0 2px var(--player-color),
       0 0 8px 2px var(--player-color);
+  }
+}
+
+.turn-avatar {
+  position: relative;
+  flex: none;
+}
+.roll-number {
+  position: absolute;
+  z-index: 4;
+  left: -4px;
+  top: -5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--hud-dark);
+  color: white;
+  box-shadow: 0 2px 4px #102b4255;
+  font: 800 13px / 1 system-ui;
+  pointer-events: none;
+}
+.seat-activity {
+  order: 1;
+  background: #143858;
+  color: white;
+  font: 700 13px / 1.4 system-ui;
+  text-align: center;
+  padding: 2px 8px;
+  overflow-wrap: anywhere;
+}
+.seat-activity[data-next="true"] {
+  background: #c9f5e7;
+  color: #125448;
+}
+.event-chip {
+  position: absolute;
+  z-index: 8;
+  top: 58px;
+  left: calc(50% - min(28vw, 410px));
+  color: #153948;
+  font: 700 13px / 1.3 system-ui;
+  max-width: min(17vw, 220px);
+}
+.event-chip summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  background: #fff8e6;
+  border: 1px solid #ecbe68;
+  border-radius: 20px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 4px #12384930;
+}
+.event-chip summary::-webkit-details-marker {
+  display: none;
+}
+.event-chip summary strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event-chip summary:after {
+  content: "▾";
+  margin-left: auto;
+}
+.event-chip[open] summary:after {
+  content: "▴";
+}
+.event-chip > div {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: min(270px, 85vw);
+  background: #fffaf0;
+  border: 2px solid white;
+  box-shadow: 0 5px 18px #14385835;
+  border-radius: 14px;
+  padding: 12px;
+}
+.event-chip p {
+  font-weight: 500;
+  margin: 6px 0 0;
+}
+@media (min-width: 1051px) {
+  .game-shell .skill-moment-banner {
+    left: 14px;
+    right: auto;
+    top: var(--skill-top);
+    max-width: min(22vw, 320px);
+    padding: 10px;
+    gap: 8px;
+    background: #fffaf0;
+  }
+  .skill-moment-banner .skill-art {
+    width: 40px;
+    height: 40px;
+  }
+  .game-shell .weather-label {
+    display: flex;
+  }
+  .game-shell .event-chip,
+  .game-shell .weather-label {
+    left: clamp(260px, 22vw, 410px);
+    max-width: calc(50vw - clamp(260px, 22vw, 410px) - 174px);
+  }
+  .game-shell .event-chip {
+    min-width: 96px;
+  }
+}
+@media (max-width: 1050px) {
+  .roll-number {
+    width: 16px;
+    height: 16px;
+    left: -3px;
+    top: -3px;
+    font-size: 10px;
+    border-width: 1px;
+  }
+  .seat-activity {
+    padding: 1px 2px;
+    font-size: 10px;
+    line-height: 13px;
+    order: 4;
+  }
+  .game-shell .event-chip {
+    left: 6px;
+    top: calc(36px + var(--safe-t));
+    max-width: calc(100vw - 12px);
+    font-size: 11px;
+  }
+  .event-chip summary {
+    padding: 3px 8px;
+  }
+  .game-shell .skill-moment-banner {
+    padding: 5px 10px;
+    gap: 6px;
+    top: auto;
+    bottom: var(--foot);
+    width: max-content;
+    max-width: 94vw;
+    left: 0;
+    right: 0;
+    background: #fffaf0;
+    font-size: 12px;
+  }
+  .skill-moment-banner .skill-art {
+    width: 32px;
+    height: 32px;
+  }
+  .game-shell .skill-moment-result {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1050px) and (orientation: portrait) {
+  .game-shell {
+    --seat-gap: 19px;
+  }
+  .game-shell:has(> .event-chip) {
+    --head: calc(111px + var(--safe-t));
+  }
+  .game-shell:has(> .event-chip) .game-tools {
+    top: calc(67px + var(--safe-t));
+  }
+  .game-shell .player-roster {
+    top: calc(var(--head) + 6px);
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .player-roster {
+    row-gap: 16px;
+  }
+  .game-shell .event-chip {
+    top: auto;
+    bottom: calc(4px + var(--safe-b));
+    max-width: var(--rail);
+  }
+  .game-shell:has(> .event-chip) .weather-label {
+    bottom: calc(30px + var(--safe-b));
+  }
+  .event-chip > div {
+    top: auto;
+    bottom: calc(100% + 5px);
+  }
+  .game-shell .skill-moment-banner {
+    max-width: calc(100vw - 2 * var(--rail) - 20px);
+  }
+}
+dialog .event-chip {
+  position: static;
+  display: block;
+  max-width: 100%;
+  margin: 4px 0;
+}
+dialog .event-chip > div {
+  position: static;
+  width: auto;
+}
+.event-chip[data-tet="true"] summary {
+  color: #fff9e6;
+  background: linear-gradient(120deg, #b42127, #90172b);
+  border-color: #ffcf73;
+  box-shadow:
+    0 2px 0 #732132,
+    0 3px 10px #32191522;
+}
+.red-packet {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  width: 16px;
+  height: 21px;
+  background: linear-gradient(#ff6450 28%, #ffbd60 29% 34%, #e73528 35%);
+  border: 1px solid #ffcf73;
+  color: #ffea89;
+  font-size: 12px;
+}
+.event-chip summary b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #ffdf87;
+}
+.event-chip[data-tet="true"] > div {
+  background: #fff9e9;
+  border-color: #efbe62;
+  color: #8c1a24;
+}
+.event-chip ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 45dvh;
+  overflow: auto;
+}
+.event-chip li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  border-top: 1px solid #f0e3c9;
+  color: #173b45;
+}
+.event-chip li i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.event-chip li span {
+  overflow-wrap: anywhere;
+}
+.event-chip li strong {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #14613c;
+  font-variant-numeric: tabular-nums;
+}
+.event-chip li[data-own="true"] {
+  background: #ffebba;
+  border-radius: 8px;
+}
+.event-chip li small {
+  color: #971c23;
+}
+.tet-short {
+  display: none;
+}
+@media (min-width: 1051px) {
+  .game-shell > .event-chip {
+    max-width: calc(50vw - clamp(260px, 22vw, 410px) - 175px);
+  }
+  .game-shell .skill-moment-banner {
+    max-width: min(18vw, 296px);
+  }
+  .game-shell .player-roster .turn-avatar .player-avatar {
+    display: flex;
+  }
+  .game-shell .player-roster .player-card:has(.turn-avatar) {
+    min-width: 215px;
+  }
+  .game-shell .room-chat[data-game="true"] {
+    --chat-bottom: max(var(--chat-clearance, 0px), 143px, 16vh);
+  }
+}
+@media (min-width: 1051px) and (max-width: 1390px),
+  (max-width: 1050px) and (orientation: landscape) {
+  .tet-full {
+    display: none;
+  }
+  .tet-short {
+    display: inline;
+  }
+}
+@media (max-width: 1050px) {
+  .game-shell > .event-chip .red-packet {
+    height: 16px;
+    width: 13px;
+    font-size: 10px;
+  }
+  .game-shell > .event-chip summary {
+    gap: 4px;
+  }
+  .game-shell .skill-moment-banner {
+    max-height: 56px;
+    overflow: auto;
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell > .event-chip summary {
+    padding-inline: 4px;
+    gap: 2px;
+    font-size: 10px;
+  }
+  .game-shell > .event-chip > div {
+    max-height: 65dvh;
+    overflow: auto;
+  }
+}
+/* Leave the top-left player card clear on narrow desktop screens. */
+@media (min-width: 1051px) and (max-width: 1439px) {
+  .game-shell > .weather-label,
+  .game-shell > .event-chip {
+    left: min(322px, calc(50vw - 250px));
+    max-width: clamp(84px, calc(50vw - 490px), 210px);
+    font-size: 11px;
+  }
+  .game-shell > .weather-label {
+    padding: 4px 6px;
+    line-height: 1.15;
+  }
+  .game-shell > .event-chip summary {
+    padding: 4px 5px;
+    gap: 3px;
+  }
+  .game-shell > .event-chip .tet-full {
+    display: none;
+  }
+  .game-shell > .event-chip .tet-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 1050px) {
+  .game-shell .player-roster .player-card .player-statuses {
+    position: absolute;
+    left: 9px;
+    top: calc((var(--seat-height) + 3px) / 2);
+    height: calc((var(--seat-height) - 3px) / 2);
+    align-items: center;
+    padding: 0;
+  }
+  .game-shell .player-roster .player-card .player-status-pill {
+    font-size: 10px;
+    padding: 0 3px;
+    min-width: 26px;
+    height: 100%;
+    justify-content: center;
+    gap: 1px;
+  }
+  .player-statuses :is(.status-summary, .status-more),
+  .player-card-body:has(.player-statuses) .player-cash .coin-symbol {
+    display: none;
+  }
+  .player-statuses .status-count {
+    display: inline;
+  }
+  .game-shell
+    .player-roster
+    .player-card-body:has(.player-statuses)
+    .player-cash {
+    padding-left: 38px;
+  }
+}
+
+/* Four seats form two columns on landscape phones. Keep speech outside each
+   column and leave the central board and roll controls free. */
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .player-roster:has(> :nth-child(4):last-child) {
+    grid-auto-rows: max-content;
+    row-gap: 10px;
+  }
+  .game-shell .player-roster:has(> :nth-child(4):last-child) .player-card {
+    min-height: var(--seat-height);
+  }
+  .game-shell .player-roster .seat-activity {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .game-shell
+    .player-roster:has(> :nth-child(4):last-child)
+    .player-card
+    .player-speech {
+    inset: auto auto calc(100% + 6px) 0;
+    width: 100%;
+    max-height: 34px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    padding: 3px 6px;
+    font: 700 11px / 13px system-ui;
+    border-width: 1px;
+    border-radius: 9px;
+    box-shadow: 0 2px 4px #173b4525;
+  }
+  .game-shell
+    .player-roster:has(> :nth-child(4):last-child)
+    .player-card:nth-child(n + 3)
+    .player-speech {
+    top: calc(100% + 6px);
+    bottom: auto;
+  }
+  .game-shell .player-roster .player-speech::after {
+    display: none;
+  }
+  .game-shell .prison-turns-badge {
+    bottom: -4px;
+    font-size: 9px;
+    padding: 0 3px;
+    left: 50%;
+    border-width: 1px;
+    z-index: 3;
+  }
+  .game-shell .prison-turns-badge .prison-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .game-shell .prison-turns-badge .prison-short {
+    display: inline;
+  }
+  .game-shell .frame-monitor {
+    left: var(--edge);
+    bottom: calc(4px + var(--safe-b));
+    max-width: var(--rail);
+    padding: 1px 4px;
+    font-size: 9px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .game-shell .weather-label {
+    font-size: 10px;
+    padding: 2px 4px;
+    gap: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-shell:has(.frame-monitor):not(:has(> .event-chip)) .weather-label,
+  .game-shell:has(.frame-monitor) .event-chip {
+    bottom: calc(21px + var(--safe-b));
+  }
+  .game-shell:has(.frame-monitor):has(> .event-chip) .weather-label {
+    bottom: calc(50px + var(--safe-b));
+  }
+  .game-shell .skill-moment-banner,
+  .game-shell .signature-moment {
+    width: var(--rail);
+    min-width: 0;
+    max-width: var(--rail);
+    border-radius: 9px;
+    padding: 4px 5px;
+    gap: 3px;
+    box-shadow: 0 2px 5px #10273836;
+    font: 700 11px / 13px system-ui;
+    overflow: hidden;
+    max-height: 52px;
+  }
+  .game-shell .skill-moment-banner {
+    inset: 44px auto auto var(--edge);
+    margin: 0;
+  }
+  .game-shell .skill-moment-banner .skill-art,
+  .game-shell .signature-moment-badge {
+    display: none;
+  }
+  .game-shell .signature-moment-layer {
+    inset: 44px var(--edge) auto auto;
+    padding: 0;
+  }
+  .game-shell
+    .signature-moment
+    :is(
+      .signature-moment-title,
+      .signature-moment-sub,
+      .signature-moment-kicker
+    ),
+  .game-shell
+    .skill-moment-banner
+    :is(.skill-moment-title, .skill-moment-result) {
+    font-size: 11px;
+    line-height: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    letter-spacing: normal;
+  }
+  .game-shell .skill-moment-banner .skill-moment-result {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  .game-shell .signature-moment-text {
+    gap: 0;
+  }
+  .game-shell .skill-moment-copy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game-shell .match-topbar {
+    width: auto;
+    max-width: calc(50vw - 146px);
+  }
+}
+.prison-short {
+  display: none;
+}
+
+@media (max-width: 1050px) and (orientation: portrait) {
+  .game-shell:has(.skill-moment-banner) {
+    --event-space: 58px;
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) and (max-height: 379px) {
+  .game-shell .skill-moment-banner,
+  .game-shell .signature-moment-layer {
+    top: 42px;
+  }
+  .game-shell .skill-moment-banner,
+  .game-shell .signature-moment {
+    padding: 2px 4px;
+  }
+  .game-shell
+    .signature-moment
+    :is(
+      .signature-moment-title,
+      .signature-moment-sub,
+      .signature-moment-kicker
+    ),
+  .game-shell
+    .skill-moment-banner
+    :is(.skill-moment-title, .skill-moment-result) {
+    font-size: 10px;
+    line-height: 11px;
+  }
+  .game-shell:has(.skill-moment-banner, .signature-moment, .prison-moment-flash)
+    .player-roster:has(> :nth-child(4):last-child)
+    .player-card:nth-child(-n + 2)
+    .player-speech {
+    -webkit-line-clamp: 1;
+    padding-block: 1px;
+    bottom: calc(100% + 4px);
+  }
+}
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  /* The hunt result replaces the wanted poster in the same corner. */
+  .game-shell .hunt-result {
+    inset: auto var(--edge) calc(6px + var(--safe-b)) auto;
+    transform: none;
+    width: var(--rail);
+    padding: 4px;
+    font: 700 11px / 13px system-ui;
+    box-shadow: 0 2px 0 #297bcf;
+    overflow-wrap: anywhere;
+  }
+  .game-shell .hunt-result :is(i, svg) {
+    display: none;
+  }
+  .game-shell .hunt-result :is(strong, span) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .game-shell .prison-moment-flash {
+    inset: 44px var(--edge) auto auto;
+    width: var(--rail);
+    background: none;
+    overflow: hidden;
+    border-radius: 9px;
+  }
+  .game-shell .prison-moment-flash :is(.prison-stamp, .freedom-banner) {
+    padding: 3px;
+    width: 100%;
+    border-width: 2px;
+    border-radius: 9px;
+    /* Keep the animated arrest stamp inside the phone rail. */
+    transform: none !important;
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .game-shell .prison-moment-flash :is(strong, span) {
+    font-size: 11px;
+    margin: 0;
+    line-height: 12px;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-shell .prison-moment-flash .freedom-confetti {
+    display: none;
+  }
+  .game-shell:has(.signature-moment) .prison-moment-flash {
+    right: auto;
+    left: var(--edge);
+  }
+}
+
+/* Safari landscape. Only the board responds to camera gestures. */
+@media (max-width: 1050px) and (orientation: landscape) {
+  html:has(.game-shell),
+  body:has(.game-shell) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .game-shell {
+    overscroll-behavior: none;
+    overflow: clip;
+  }
+  .game-shell
+    :is(
+      .player-card-body,
+      .game-tools,
+      .match-topbar,
+      .phone-turn,
+      .weather-label,
+      .skill-moment-banner,
+      .signature-moment,
+      .player-speech,
+      .event-chip summary,
+      .wanted-poster summary,
+      .chat-trigger
+    ) {
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .game-shell :is(img, svg, canvas) {
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+  }
+  .game-shell
+    :is(
+      .player-card-body,
+      .seat-activity,
+      .player-name-row strong,
+      .phone-turn strong
+    ) {
+    overflow: clip;
+  }
+  .game-shell:has(.contextual-action > .sr-only):not(:has(.spectator-note))
+    .phone-turn {
+    bottom: calc(var(--safe-b) + 10px);
+    max-width: calc(100vw - 2 * (var(--rail) + var(--edge)));
+    gap: 4px;
+    padding: 3px;
+  }
+  .game-shell .phone-turn div {
+    min-width: 0;
+    max-width: min(36vw, 180px);
+  }
+  .game-shell .phone-turn button {
+    flex: none;
+    width: 38px;
+    height: 38px;
+  }
+  .game-shell .phone-turn small {
+    white-space: nowrap;
+  }
+  .game-shell .player-card-body:has(.cash-delta) .player-name-row {
+    padding-right: 49px;
+  }
+  .game-shell .player-cash .money-counter {
+    position: static;
+  }
+  .game-shell .player-cash .cash-delta {
+    inset: 1px 2px auto auto;
+    padding: 1px 3px;
+    font: 800 10px / 13px system-ui;
+    transform: none;
+    animation: none;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .board-stage .flat-board {
+    grid-auto-rows: minmax(46px, auto);
+    grid-template-columns: repeat(auto-fit, minmax(min(74px, 100%), 1fr));
+  }
+  .game-shell .board-stage .flat-board button {
+    overflow-wrap: normal;
+    padding-block: 3px;
+  }
+  .game-shell .board-stage .flat-board button .flat-house {
+    width: 15px;
+    height: 12px;
+  }
+  .game-shell > .event-chip {
+    left: var(--edge);
+  }
+  .game-shell .match-end-panel {
+    width: min(710px, calc(100vw - 2 * var(--edge) - 12px));
+    max-height: calc(100dvh - 18px - var(--safe-b));
+    padding: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 6px 12px;
+    align-items: center;
+    overscroll-behavior: contain;
+  }
+  .game-shell .match-end-panel > * {
+    min-width: 0;
+    margin-block: 0;
+  }
+  .game-shell
+    .match-end-panel
+    :is(
+      .winner-portrait,
+      .victory-call,
+      h2,
+      .victory-reason,
+      .winner-wealth,
+      .results-podium
+    ) {
+    grid-column: 1;
+  }
+  .game-shell .match-end-panel .standings-label {
+    grid-column: 2;
+    grid-row: 1;
+    padding-right: 80px;
+    font-size: 11px;
+    align-self: start;
+  }
+  .game-shell .match-end-panel .standings {
+    grid-column: 2;
+    grid-row: 2 / 6;
+    align-self: start;
+    margin: 0;
+    gap: 3px;
+  }
+  .game-shell .match-end-panel .standings li {
+    padding: 4px 6px;
+    min-height: 32px;
+    gap: 5px;
+  }
+  .game-shell .match-end-panel .winner-wealth {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .game-shell .match-end-panel .winner-wealth strong,
+  .game-shell .match-end-panel h2 {
+    font-size: 21px;
+    margin: 0;
+  }
+  .game-shell .match-end-panel .winner-portrait {
+    width: 50px;
+  }
+  .game-shell .match-end-panel .winner-portrait .player-avatar {
+    width: 50px;
+    height: 50px;
+  }
+  .game-shell .match-end-panel .podium-step {
+    width: min(30%, 76px);
+    min-width: 0;
+  }
+  .game-shell .match-end-panel .results-podium {
+    width: 100%;
+    grid-row: 6 / 9;
+    gap: 3px;
+  }
+  .game-shell .match-end-panel .podium-step .podium-block {
+    height: 14px;
+  }
+  .game-shell .match-end-panel .podium-step[data-place="1"] .podium-block {
+    height: 28px;
+  }
+  .game-shell .match-end-panel .podium-step[data-place="2"] .podium-block {
+    height: 21px;
+  }
+  .game-shell .match-end-panel .button {
+    min-height: 40px;
+    padding: 7px;
+    font-size: 13px;
+  }
+  .game-shell .match-end-panel > .text-button {
+    grid-column: 2;
+    justify-self: center;
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  body:has(dialog[open] .event-chip) .game-shell > .event-chip {
+    visibility: hidden;
+  }
+  .game-shell .match-topbar {
+    background: rgba(242, 252, 255, 0.94);
+    border-radius: 12px;
+    color: #173b45;
+  }
+}
+
+/* Safari's expanded tab bar leaves little room above and below four seats.
+   Keep the roster stable even as chat previews appear and expire. */
+@media (max-width: 1050px) and (orientation: landscape) and (max-height: 330px) {
+  .game-shell .player-roster:has(> :nth-child(4):last-child) {
+    bottom: calc(60px + var(--safe-b));
+    row-gap: 8px;
+  }
+  .game-shell
+    .player-roster:has(> :nth-child(4):last-child)
+    .player-card
+    .player-speech {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-block: 1px;
+  }
+  .game-shell
+    .player-roster:has(> :nth-child(4):last-child)
+    .player-card:nth-child(-n + 2)
+    .player-speech {
+    bottom: calc(100% + 4px);
+  }
+  .game-shell
+    .player-roster:has(> :nth-child(4):last-child)
+    .player-card:nth-child(n + 3)
+    .player-speech {
+    top: calc(100% + 4px);
+  }
+  .game-shell .wanted-poster:not([open]) summary {
+    line-height: 1.1;
+  }
+  .game-shell .skill-picker {
+    width: min(520px, calc(100vw - 2 * var(--edge) - 12px));
+    padding: 8px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .game-shell .skill-picker header strong {
+    font-size: 16px;
+  }
+  .game-shell .skill-picker header p {
+    font-size: 13px;
+    margin: 0;
+  }
+  .game-shell .skill-picker h3 {
+    margin: 4px 0;
+  }
+  .game-shell .skill-options {
+    gap: 4px;
+  }
+  .game-shell .skill-picker .skill-target {
+    min-height: 44px;
+    padding-block: 2px;
+  }
+}
+@media (min-width: 761px) and (max-width: 880px) and (orientation: landscape) {
+  .game-shell .match-topbar .brand {
+    display: none;
+  }
+}
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .room-chat[data-compact-game="true"] section {
+    max-height: max(126px, calc(100dvh - var(--foot) - 53px));
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) and (max-height: 330px) {
+  .game-shell .room-chat[data-compact-game="true"] header {
+    padding: 1px 8px;
+  }
+  .game-shell .room-chat[data-compact-game="true"] form {
+    padding: 2px 6px 4px;
+  }
+  .game-shell .room-chat[data-compact-game="true"] input {
+    padding: 6px;
+  }
+  .game-shell .room-chat[data-compact-game="true"] .chat-log {
+    min-height: 0;
+    padding: 4px 8px;
+  }
+  .game-shell .room-chat[data-compact-game="true"] .chat-line {
+    margin-bottom: 3px;
+  }
+  .game-shell .room-chat[data-compact-game="true"] .chat-line span {
+    font-size: 13px;
+    padding: 3px 6px;
+    max-width: 100%;
+  }
+}
+
+/* The diamond's top corner fits between two groups of controls. The flat
+   board still needs the full toolbar row because it fills a rectangle. */
+@media (min-width: 568px) and (max-width: 1050px) and (orientation: landscape) {
+  .game-shell:has(.board-stage .canvas-layer) {
+    --rail: clamp(100px, 14.5vw, 148px);
+  }
+  .game-shell .board-stage:has(.canvas-layer) {
+    top: 2px;
+  }
+  .game-shell:has(.board-stage .canvas-layer) .match-topbar .brand {
+    display: none;
+  }
+  .game-shell:has(.board-stage .canvas-layer) .match-time {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.05;
+  }
+  .game-shell:has(.board-stage .canvas-layer) .chat-trigger:has(b) svg {
+    display: none;
+  }
+  .game-shell:has(.board-stage .canvas-layer) .game-tools {
+    inset: 4px calc(var(--edge) + clamp(80px, 12vw, 104px)) auto;
+    width: auto;
+    transform: none;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .game-shell:has(.board-stage .canvas-layer) .game-tools > * {
+    pointer-events: auto;
+    width: clamp(31px, 4.4vw, 40px);
+  }
+  .game-shell:has(.board-stage .canvas-layer) .game-tools > :nth-child(5) {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .tool-drawer {
+    --drawer-height: max(126px, calc(100dvh - var(--foot) - 54px));
+    width: min(520px, calc(100vw - 2 * (var(--edge) + var(--rail)) - 8px));
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    translate: none;
+    max-height: var(--drawer-height);
+    padding: 0 14px 12px;
+    overscroll-behavior: contain;
+    scroll-padding-top: 48px;
+  }
+  .game-shell .tool-drawer--journal {
+    height: min(340px, var(--drawer-height));
+    overflow: hidden;
+  }
+  .game-shell .tool-drawer-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #fffaf0;
+    padding: 4px 0;
+    border-bottom: 1px solid #e0dbc9;
+    margin-bottom: 8px;
+  }
+  .game-shell .tool-drawer-head h2 {
+    font-size: 18px;
+    margin: 0;
+  }
+  .game-shell .tool-drawer-head button,
+  .help-dialog .help-top button {
+    width: 38px;
+    height: 38px;
+  }
+  .game-shell .room-tool-code {
+    margin: 3px 0 10px;
+  }
+  .game-shell .room-tool-code strong {
+    font-size: 20px;
+  }
+  dialog.help-dialog {
+    width: min(
+      700px,
+      calc(
+        100vw -
+        28px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+    max-height: calc(100dvh - 20px - env(safe-area-inset-bottom));
+    padding: 0 16px 14px;
+    overscroll-behavior: contain;
+    scroll-padding-top: 50px;
+  }
+  .help-dialog .help-top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    background: var(--paper);
+    padding: 4px 0;
+    border-bottom: 1px solid #ddd9ca;
+  }
+  .help-dialog .help-top h2 {
+    font-size: 20px;
+    margin: 0;
+  }
+  .help-dialog .help-cards {
+    margin: 12px 0;
+    padding-top: 8px;
+  }
+  .help-dialog .help-cards > p {
+    margin: 4px 0;
+  }
+  .help-dialog .luck-search {
+    margin-bottom: 6px;
+  }
+  .help-dialog .luck-card-button {
+    padding: 6px;
+    min-height: 60px;
+  }
+  .help-dialog .luck-search input {
+    font-size: 16px;
+    min-height: 38px;
+  }
+  dialog.luck-card-dialog {
+    width: min(
+      620px,
+      calc(
+        100vw -
+        30px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+    max-height: calc(100dvh - 22px - env(safe-area-inset-bottom));
+    overflow: auto;
+  }
+  .luck-card-dialog .luck-card-detail {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
+  .luck-card-dialog .luck-card-detail header {
+    grid-column: 1 / -1;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 4px 12px;
+  }
+  .luck-card-dialog .luck-card-art {
+    width: 76px;
+    height: 76px;
+  }
+  .luck-card-dialog .luck-card-copy {
+    padding: 10px 14px 12px 0;
+  }
+  .luck-card-dialog .luck-card-copy h2 {
+    font-size: 19px;
+    margin: 0 0 4px;
+  }
+  .luck-card-dialog .luck-card-impact {
+    font-size: 16px;
+  }
+  .luck-card-dialog .luck-card-description,
+  .luck-card-dialog .luck-card-notes {
+    font-size: 13px;
+    margin: 6px 0;
   }
 }

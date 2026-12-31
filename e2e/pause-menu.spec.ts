@@ -288,9 +288,20 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
   };
 }
 
+const frozenPages = new WeakSet<Page>();
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "Menu pause", exact: true }).click();
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
+  const gear = page.getByRole("button", { name: "Réglages", exact: true });
+  // The lazy dialog needs a frame to commit even when the probe clock is paused.
+  if (frozenPages.has(page))
+    await expect
+      .poll(async () => {
+        if (await gear.isVisible()) return true;
+        await page.clock.runFor(50);
+        return gear.isVisible();
+      })
+      .toBe(true);
+  await gear.click();
   await expect(
     page.getByRole("tab", { name: "Vidéo", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -302,6 +313,7 @@ async function freezeClock(page: Page) {
     const now = await page.evaluate(() => Date.now());
     try {
       await page.clock.pauseAt(now + 1000);
+      frozenPages.add(page);
       return;
     } catch (error) {
       if (attempt >= 4) throw error;
@@ -421,7 +433,6 @@ test("the match network button opens Debug directly without requesting a multipl
   const match = await enterMatch(page, {
     roomDiagnostics: () => FRANKFURT_ROOM,
   });
-  await freezeClock(page);
   const badge = page.locator(".match-network");
   await expect(badge).toHaveAccessibleName("Débogage réseau");
   await badge.press("Enter");
@@ -429,6 +440,7 @@ test("the match network button opens Debug directly without requesting a multipl
   await expect(
     modal.getByRole("tab", { name: "Débogage", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await freezeClock(page);
   await expectSharedPing(modal.locator(".pause-debug"), "FRA");
   // Debug is active on mount; development StrictMode may mount it twice.
   await expect.poll(() => match.metadataRequests()).toBeGreaterThanOrEqual(1);
@@ -700,10 +712,13 @@ test("Cloudflare HTTP ping refreshes every five seconds throughout a visible onl
 }) => {
   await page.addInitScript(() => {
     const originalFetch = window.fetch.bind(window);
+    let starts = 0;
     let aborts = 0;
     window.fetch = (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.includes("/connection-probe.txt")) {
+        starts += 1;
+        document.documentElement.dataset.debugPingStarts = String(starts);
         init?.signal?.addEventListener(
           "abort",
           () => {
@@ -729,7 +744,11 @@ test("Cloudflare HTTP ping refreshes every five seconds throughout a visible onl
   const badge = page.locator(".match-network");
   await expect(badge).toHaveText(/^FRA · \d+ ms$/);
   await freezeClock(page);
-  const initialRequests = requests;
+  // pauseAt may start a probe before the Playwright route sees it.
+  const initialRequests = await page.evaluate(() =>
+    Number(document.documentElement.dataset.debugPingStarts),
+  );
+  await expect.poll(() => requests).toBe(initialRequests);
   await completeProbe(page, () => page.clock.runFor(5000));
   await expect.poll(() => requests).toBe(initialRequests + 1);
   await expect(badge).toHaveText(/^FRA · \d+ ms$/);
@@ -1815,6 +1834,16 @@ test("board pinch and rotation preserve click inspection and Default view resets
       { x: x + 95, y, id: 2 },
     ],
   });
+  // Lifting one finger first must not turn the rest of the pinch into a drag.
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [{ x: x + 95, y, id: 2 }],
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: x - 54, y: y + 28, id: 1 }],
+  });
+  await expect(board).toHaveAttribute("data-board-pitch", "0");
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
@@ -2548,4 +2577,36 @@ test("new zoom input interrupts an active center map transition", async ({
       .filter((raw) => raw.startsWith("{"))
       .map((raw) => (JSON.parse(raw) as { type: string }).type),
   ).toEqual(["sync"]);
+});
+
+test("a black match canvas recovers without reconnecting the room", async ({
+  page,
+}) => {
+  const room = await enterMatch(page);
+  const connections = room.connections();
+  await page.evaluate(() => {
+    const original = WebGL2RenderingContext.prototype.readPixels;
+    Object.defineProperty(WebGL2RenderingContext.prototype, "readPixels", {
+      configurable: true,
+      value(this: WebGL2RenderingContext, ...args: unknown[]) {
+        if (
+          this.canvas instanceof HTMLCanvasElement &&
+          this.canvas.closest('.game-shell [data-low-graphics="false"]') &&
+          args[2] === 1 &&
+          args[3] === 1 &&
+          args[6] instanceof Uint8Array
+        ) {
+          args[6].set([0, 0, 0, 255]);
+          return;
+        }
+        return Reflect.apply(original, this, args);
+      },
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(
+    page.locator('.game-shell .canvas-layer[data-low-graphics="true"]'),
+  ).toHaveAttribute("data-scene-ready", "true", { timeout: 45000 });
+  await expect(page.locator(".player-card")).toHaveCount(4);
+  expect(room.connections()).toBe(connections);
 });

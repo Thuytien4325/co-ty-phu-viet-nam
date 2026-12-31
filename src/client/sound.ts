@@ -250,6 +250,22 @@ export function soundReaction(kind: Reaction) {
   const ctx = context;
   if (!ctx || !getSettings().sound || document.hidden) return;
   switch (kind) {
+    case "ufo":
+    case "magnet":
+      playSweep(ctx, 180, kind === "ufo" ? 1420 : 810, 0.52, "sine", 0.06);
+      return;
+    case "rocket":
+      playNoise(ctx, 0.49, 960, "bandpass", 0.1);
+      playSweep(ctx, 90, 730, 0.49, "triangle", 0.06);
+      return;
+    case "buffalo":
+    case "pit":
+      playSweep(ctx, 245, 44, 0.33, "triangle", 0.09);
+      playNoise(ctx, 0.23, 490, "lowpass", 0.09);
+      return;
+    case "bees":
+      playSweep(ctx, 310, 415, 0.32, "sawtooth", 0.025);
+      return;
     case "bolt":
     case "stink":
     case "bomb":

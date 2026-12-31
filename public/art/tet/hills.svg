@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 500" preserveAspectRatio="none"><title>Đồi núi</title>
+<defs>
+<g id="cloud" fill="#fff3ce" stroke="#f7bc68" stroke-width="3" stroke-linejoin="round">
+<path d="M0 41h58c-4-26 27-39 48-22 11-42 82-38 81 6 21-19 56-7 55 16h89M142 58h106m-165 0h34M85 39h45c-5-26 33-27 30-6-2 10-15 9-14 0" />
+</g>
+<g id="temple" fill="#c76145">
+<path d="M-8 14 0-38 8 14M-38 15Q-15 12 0-3 15 12 38 15L32 22h-64ZM-25 21h50v18h-50zM-55 29Q0 49 55 29L39 48h-78ZM-34 47h68v25h-68zM-76 60Q0 85 76 60L52 86H-52ZM-46 85h92v39h-92z"/>
+<path d="M-17 27h34M-25 56h50M-34 98h68" stroke="#ffcb76" stroke-width="8" stroke-dasharray="5 7"/>
+</g>
+</defs>
+<use xlink:href="#cloud" x="-45" y="48"/><use xlink:href="#cloud" x="1265" y="21"/>
+<path fill="#f4a476" d="M0 215Q99 80 173 118T350 194Q460 91 550 183T790 208Q931 126 1035 184T1302 136Q1415 60 1600 171V500H0Z"/>
+<path fill="#e68259" d="M0 153Q166 293 316 203T568 245Q760 192 906 228T1212 251Q1433 225 1600 126V500H0Z"/>
+<use xlink:href="#temple" transform="translate(1490 99) scale(1.26)"/><use xlink:href="#temple" transform="translate(122 131) scale(.97)"/>
+<path d="M0 209Q120 182 273 288T534 252Q715 108 949 260T1323 278Q1490 179 1600 238V500H0Z" fill="#cb6044" stroke="#ffce7b" stroke-width="4"/>
+<use xlink:href="#cloud" x="1085" y="265"/><use xlink:href="#cloud" x="68" y="257"/>
+<path d="M0 337Q170 268 429 366T842 347Q1020 247 1269 341T1600 283V500H0Z" fill="#a93332" stroke="#fabc61" stroke-width="5"/>
+<path d="M0 361Q170 292 429 390T842 371Q1020 271 1269 365T1600 307" fill="none" stroke="#ee9d54" stroke-width="2"/>
+<path d="M0 403Q90 453 315 414T792 415 1208 417 1600 396V500H0Z" fill="#851f30" stroke="#d77744" stroke-width="4"/>
+</svg>

@@ -1,8 +1,10 @@
 import {
   Component,
+  createContext,
   lazy,
   type ReactNode,
   Suspense,
+  useContext,
   useId,
   useState,
   useSyncExternalStore,
@@ -14,6 +16,7 @@ import {
   getGlbBadgeText,
   getGlbDisplayName,
   useCustomGlbInfo,
+  useCustomPortrait,
   useGlbCatalog,
   useSeatGlbId,
 } from "../scene/glb-registry.js";
@@ -159,6 +162,10 @@ export class PreviewErrorBoundary extends Component<
   }
 }
 
+export const MatchLooks = createContext<{
+  ids: Partial<Record<Seat, string | null>>;
+  local: readonly Seat[];
+} | null>(null);
 export function Portrait({
   seat,
   previewColor,
@@ -185,9 +192,14 @@ export function Portrait({
   const clipId = useId();
   const facePhoto = useFacePhoto(seat);
   const catalog = useGlbCatalog();
-  const resolvedGlbId = useSeatGlbId(seat, glbId);
+  const match = useContext(MatchLooks);
+  const resolvedGlbId = useSeatGlbId(
+    seat,
+    glbId === undefined && match ? (match.ids[seat] ?? null) : glbId,
+  );
   const storedCustomGlb = useCustomGlbInfo(seat);
-  const effectiveAllowCustom = allowCustom ?? glbId === undefined;
+  const effectiveAllowCustom =
+    allowCustom ?? (match ? match.local.includes(seat) : glbId === undefined);
   const customGlb =
     effectiveAllowCustom && !resolvedGlbId ? storedCustomGlb : null;
   const c = previewColor ?? PLAYER_COLORS[seat],
@@ -195,6 +207,29 @@ export function Portrait({
     worn = resolveOutfit(kind, outfit),
     hairStyle = resolveHair(kind, hair);
   const glbEntry = customGlb ? null : findGlbCharacter(catalog, resolvedGlbId);
+  const customImage = useCustomPortrait(customGlb?.url);
+  const image = glbEntry ? `/art/avatars/${glbEntry.id}.webp` : customImage;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (image && image !== failed)
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 104"
+        width="100%"
+        height="100%"
+        data-character={glbEntry?.id ?? "custom"}
+      >
+        <circle cx="50" cy="54" r="48" fill={c} opacity=".12" />
+        <image
+          href={image}
+          x="0"
+          y="2"
+          width="100"
+          height="100"
+          onError={() => setFailed(image)}
+        />
+      </svg>
+    );
   const glbBadge = customGlb
     ? { label: "3D", accent: "#10b981" }
     : glbEntry

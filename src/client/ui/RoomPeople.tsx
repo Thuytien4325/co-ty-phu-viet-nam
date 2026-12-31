@@ -253,6 +253,7 @@ function ChooseLookErrorFallback({ onClose }: { onClose: () => void }) {
 }
 
 function ChooseLook({
+  extended,
   seat,
   value,
   disabled,
@@ -264,6 +265,7 @@ function ChooseLook({
   seat: Seat;
   value: number;
   disabled: boolean;
+  extended: boolean;
   isDeviceSeat?: boolean;
   save: (
     seat: Seat,
@@ -299,6 +301,7 @@ function ChooseLook({
         >
           <Suspense fallback={null}>
             <LazyChooseLookDialog
+              extended={extended}
               seat={seat}
               value={value}
               disabled={disabled}
@@ -739,6 +742,7 @@ export function LobbySeats({
                 {player.character !== undefined &&
                   (isDeviceSeat || (leader && player.control === "bot")) && (
                     <ChooseLook
+                      extended={lobby?.housePranks === true}
                       seat={seat}
                       value={player.character}
                       disabled={disabled || pending}

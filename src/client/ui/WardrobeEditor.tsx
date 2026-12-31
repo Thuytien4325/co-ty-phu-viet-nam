@@ -4,6 +4,7 @@ import type { LobbyState } from "../../shared/protocol/index.js";
 import { useLocale } from "../i18n.js";
 import {
   clearCustomGlb,
+  copyPortrait,
   getGlbDisplayName,
   setCustomGlbFile,
   setSeatGlbId,
@@ -23,6 +24,7 @@ import {
 } from "./Characters.js";
 import "./PlayerAvatar.css";
 import { SkillCardArt } from "./SkillCardArt.js";
+import { skillDetail, skillName, skillRestLabel } from "./skill-cards.js";
 
 const ModelStage = lazy(() => import("../scene/ModelStage.js"));
 
@@ -84,6 +86,7 @@ const SKILL_CARDS: readonly SkillCardSpec[] = SKILL_CARD_TABLE.split("\n").map(
 );
 
 export function ChooseLookDialog({
+  extended,
   seats,
   seat,
   value,
@@ -96,6 +99,7 @@ export function ChooseLookDialog({
   seat: Seat;
   value: number;
   disabled: boolean;
+  extended: boolean;
   isDeviceSeat?: boolean;
   save: (
     seat: Seat,
@@ -200,14 +204,26 @@ export function ChooseLookDialog({
           `Hồi ${n} vòng · tăng theo độ giàu bàn`,
         )
       : t(`Repos ${n} tours`, `${n}-round CD`, `Hồi ${n} vòng`);
-  const skills: readonly [string, string, string, string][] = SKILL_CARDS.map(
-    (card) => [
+  const skills: readonly [string, string, string, string][] = [
+    ...SKILL_CARDS.map((card): [string, string, string, string] => [
       t(...card.name),
       cd(card.cd, card.scaled),
       t(...card.detail),
       t(...card.how),
-    ],
-  );
+    ]),
+    ...(extended
+      ? [12, 13, 14].map((id): [string, string, string, string] => [
+          skillName(id),
+          skillRestLabel(id),
+          skillDetail(id, 100, true),
+          t(
+            "La cible est protégée de ces trois cartes pendant 2 tours.",
+            "Target is safe from all three new cards for 2 rounds.",
+            "Người vừa bị nhắm được bảo vệ khỏi cả 3 thẻ mới trong vòng này và vòng sau.",
+          ),
+        ])
+      : []),
+  ];
   return (
     <dialog
       className="look-dialog"
@@ -358,7 +374,10 @@ export function ChooseLookDialog({
           disabled={disabled || !!owner(color)}
           onClick={() => {
             if (isDeviceSeat && stagedCustom) {
-              setCustomGlbFile(seat, stagedCustom.file);
+              copyPortrait(
+                stagedCustom.url,
+                setCustomGlbFile(seat, stagedCustom.file),
+              );
               setSeatGlbId(seat, null);
               save(seat, draft, color, skill, null);
             } else if (isDeviceSeat && clearStoredCustom) {
@@ -740,7 +759,11 @@ export default function WardrobeEditor({
                       onStageCustomGlb(file);
                     } else {
                       const url = setCustomGlbFile(seat, file);
-                      if (!url) {
+                      if (url) {
+                        // A catalog ID takes precedence over the local file in the preview.
+                        if (onGlbChange) onGlbChange(null);
+                        else setSeatGlbId(seat, null);
+                      } else {
                         setGlbError(
                           t(
                             "Impossible de lire ce fichier .glb.",

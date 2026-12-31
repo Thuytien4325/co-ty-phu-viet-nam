@@ -1316,3 +1316,254 @@
     padding: 7px 12px;
   }
 }
+.sale-confirmation .sale-auto {
+  background: #146c70;
+  color: white;
+  box-shadow: 0 3px 0 #0a4e54;
+}
+.sale-selection strong {
+  overflow: auto;
+  max-height: 2.5em;
+  overflow-wrap: anywhere;
+}
+.game-shell .flat-board button[data-sale="true"][aria-pressed="true"] {
+  background: #ffebae;
+  outline: 3px solid #cf8100;
+}
+.game-shell .decision-sale .sale-confirmation {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 720px) {
+  .game-shell .decision-sale .sale-controls {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .game-shell .decision-sale .sale-selection {
+    flex-basis: 100%;
+  }
+  .game-shell .decision-sale .sale-confirmation {
+    width: 100%;
+    gap: 5px;
+  }
+  .game-shell .decision-sale .sale-confirmation .button {
+    font-size: 12px;
+    padding: 7px;
+    min-width: 0;
+    min-height: 34px;
+  }
+  .game-shell .decision-sale .sale-topline {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .game-shell .decision-sale .sale-topline h2 {
+    font-size: 14px;
+  }
+  .game-shell .decision-sale .sale-selection span {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .game-shell .contextual-action[data-sale="true"] .decision-sale {
+    padding: 6px 10px;
+  }
+  .game-shell .decision-sale .sale-topline h2,
+  .game-shell .decision-sale .sale-selection span,
+  .game-shell .decision-sale .sale-note {
+    display: none;
+  }
+  .game-shell .decision-sale .sale-ledger > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .game-shell .decision-sale .sale-ledger dd,
+  .game-shell .decision-sale .sale-selection strong,
+  .game-shell .decision-sale .sale-selection > b {
+    font-size: 13px;
+  }
+  .game-shell .decision-sale .sale-controls {
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 3px;
+  }
+  .game-shell .decision-sale .sale-selection {
+    flex: 1;
+  }
+  .game-shell .decision-sale .sale-confirmation {
+    width: auto;
+    gap: 4px;
+  }
+  .game-shell .decision-sale .sale-confirmation .button {
+    min-height: 32px;
+    font-size: 12px;
+    min-width: 0;
+    padding: 6px;
+  }
+  .game-shell:has(.contextual-action[data-sale="true"]) .board-stage {
+    bottom: 92px;
+  }
+}
+
+/* Keep choices reachable with the Safari tab bar expanded. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .decision-popup.decision-panel:is(
+    [data-kind="island"],
+    [data-kind="tai-xiu"]
+  ) {
+    width: min(
+      640px,
+      calc(
+        100vw -
+        24px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+    overflow: visible;
+  }
+  .decision-popup:is([data-kind="island"], [data-kind="tai-xiu"])
+    .decision-popup-inner {
+    max-height: calc(100dvh - 20px - env(safe-area-inset-bottom)) !important;
+    padding: 6px 12px 10px;
+  }
+  .decision-popup:is([data-kind="island"], [data-kind="tai-xiu"])
+    .decision-popup-ribbon {
+    top: 5px;
+    padding: 6px 14px;
+    min-width: 0;
+    font-size: 15px;
+    max-width: 50%;
+  }
+  .decision-popup:is([data-kind="island"], [data-kind="tai-xiu"])
+    .decision-popup-ribbon::before,
+  .decision-popup:is([data-kind="island"], [data-kind="tai-xiu"])
+    .decision-popup-ribbon::after,
+  .decision-popup[data-kind="island"] .decision-illustration {
+    display: none;
+  }
+  .decision-popup[data-kind="island"] .decision-popup-topline {
+    margin: 0;
+  }
+  .decision-popup[data-kind="island"] .prison-cell-graphic {
+    float: left;
+    margin: 3px 8px 0 0;
+  }
+  .decision-popup[data-kind="island"] .prison-cell-graphic svg {
+    width: 86px;
+    height: 40px;
+  }
+  .decision-popup[data-kind="island"] #decision-description {
+    font-size: 13px;
+    margin: 6px auto;
+  }
+  .decision-popup[data-kind="island"] .decision-popup-story {
+    display: block;
+    clear: both;
+    margin: 4px 0;
+  }
+  .decision-popup[data-kind="island"] .decision-preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 8px;
+  }
+  .decision-popup[data-kind="island"] .decision-ledger {
+    display: flex;
+    gap: 12px;
+    margin: 0;
+    flex-wrap: wrap;
+  }
+  .decision-popup[data-kind="island"] .decision-ledger > div {
+    gap: 5px;
+  }
+  .decision-popup[data-kind="island"] .decision-other-choices {
+    margin: 6px 0;
+    gap: 6px;
+  }
+  .decision-popup[data-kind="island"] .decision-other-choices .button {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    font-size: 13px;
+    white-space: normal;
+    padding: 5px;
+  }
+  .decision-popup[data-kind="island"] .decision-confirmation {
+    margin-top: 8px;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    h2 {
+    margin-bottom: 14px;
+  }
+  .decision-popup .event-chip:not([open]) summary {
+    padding-block: 2px;
+    min-height: 22px;
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 330px) {
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .construction-choice
+    .city-art {
+    display: none;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .construction-choice {
+    padding: 3px 1px;
+    gap: 0;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .construction-selected {
+    top: 1px;
+    right: 2px;
+    width: 13px;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .decision-popup-inner {
+    padding-bottom: 0;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .decision-illustration
+    .city-art {
+    max-height: 48px;
+  }
+  .decision-popup[data-kind="tai-xiu"] .taixiu-side-btn,
+  .decision-popup[data-kind="tai-xiu"] .taixiu-actions-row .button {
+    min-height: 40px;
+    padding-block: 4px;
+  }
+}
+
+/* Keep warnings in the existing timer footprint, including the roll hint. */
+body [data-urgency] {
+  background: #994100 !important;
+  color: #fff !important;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px #ffd575;
+}
+body [data-urgency="critical"] {
+  background: #b31e2e !important;
+  box-shadow: 0 0 0 2px #ffada3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body [data-urgency] {
+    animation: decision-warning 1s ease-out infinite;
+  }
+  body [data-urgency="critical"] {
+    animation-duration: 0.65s;
+  }
+}
+@keyframes decision-warning {
+  from {
+    box-shadow: 0 0 0 1px #fff7cb;
+  }
+  to {
+    box-shadow: 0 0 0 7px #ffad3600;
+  }
+}

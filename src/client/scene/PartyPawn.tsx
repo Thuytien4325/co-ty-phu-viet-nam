@@ -2,52 +2,24 @@ import { useFrame } from "@react-three/fiber";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { director } from "../director/director.js";
-import { impacts, type PartyImpact, partyDuration } from "../party.js";
+import { playerEffect } from "../event-effects.js";
+import {
+  impactArt,
+  impacts,
+  type PartyImpact,
+  partyDuration,
+} from "../party.js";
 import { usePartyHits } from "../usePartyHits.js";
+import { Charm, Crown } from "./FestivalArt.js";
+import { boatScale, FloodBoat } from "./FloodBoat.js";
+import { PrankProp, prankMotion } from "./PrankProp.js";
 import { patrolGeometry } from "./Transit.js";
-
-export function Badge({
-  icon,
-  size = 0.7,
-  y = 0.7,
-}: {
-  icon: string;
-  size?: number;
-  y?: number;
-}) {
-  const texture = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
-    const c = canvas.getContext("2d");
-    if (c) {
-      c.font = icon === "Xin ₫" ? "bold 37px sans-serif" : "94px sans-serif";
-      if (icon === "Xin ₫") {
-        c.fillStyle = "#ffe399";
-        c.fillRect(1, 31, 126, 70);
-        c.fillStyle = "#522208";
-      }
-      c.textAlign = "center";
-      c.textBaseline = "middle";
-      c.fillText(icon, 64, 68);
-    }
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    return map;
-  }, [icon]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  return (
-    <sprite position-y={y} scale={size} renderOrder={9}>
-      <spriteMaterial
-        map={texture}
-        transparent
-        depthWrite={false}
-        toneMapped={false}
-      />
-    </sprite>
-  );
-}
 export function PartyPawn({
   leader,
+  streak,
+  animated,
+  color,
+  height,
   poor,
   stars,
   seat,
@@ -56,6 +28,10 @@ export function PartyPawn({
 }: {
   seat: number;
   leader: boolean;
+  streak: boolean;
+  animated: boolean;
+  color: string;
+  height: number;
   poor: boolean;
   stars: number;
   flood: boolean;
@@ -63,6 +39,7 @@ export function PartyPawn({
 }) {
   const hits = usePartyHits(seat);
   const frog = hits.some((h) => h.kind === "frog");
+  const rig = useRef<THREE.Group>(null);
   const model = useRef<THREE.Group>(null);
   const [reaction, set] = useState<{
     kind: string;
@@ -80,7 +57,8 @@ export function PartyPawn({
       cancel: clear,
       snap: clear,
       async animate(e, ctx) {
-        let kind = "";
+        let kind: string =
+          ctx.next.config.partyEffects === false ? "" : playerEffect(e, seat);
         if (e.type === "RentPaid" && e.owner === seat && e.amount >= 250000)
           kind = "rich";
         if (e.type === "BoughtOut" && e.previousOwner === seat) kind = "angry";
@@ -104,11 +82,15 @@ export function PartyPawn({
       window.clearTimeout(timer);
     };
   }, [seat]);
-  const mood = reaction?.kind;
+  const latest = hits.at(-1);
+  const mood =
+    latest && latest.at > (reaction?.at ?? 0) ? undefined : reaction?.kind;
   useFrame(({ invalidate }) => {
     const g = model.current;
     if (!g) return;
     const now = performance.now();
+    g.position.x = g.position.y = g.position.z = 0;
+    g.scale.setScalar(1);
     let flip = 0,
       spin = 0,
       lean = 0,
@@ -116,6 +98,7 @@ export function PartyPawn({
     for (const hit of hits) {
       if (hit.reduced) continue;
       const t = (now - hit.at) / 1000;
+      if (hit === latest) prankMotion(g, hit.kind, t);
       switch (hit.kind) {
         case "slipper":
           flip = -1.45 * Math.max(0, Math.min(1, t * 6, (2.6 - t) * 4));
@@ -143,7 +126,7 @@ export function PartyPawn({
           break;
       }
     }
-    g.scale.y = 1;
+
     if (reaction) {
       const t = reaction.still ? 0.5 : Math.min(1, (now - reaction.at) / 2000);
       if (!reaction.still && t < 1) invalidate();
@@ -152,6 +135,11 @@ export function PartyPawn({
         g.scale.y = 1 - 0.4 * wave;
         flip += wave * 0.45;
       }
+      if (mood === "fine") {
+        g.scale.y = 1 - 0.22 * wave;
+        lean += 0.17 * Math.sin(t * 26) * wave;
+      }
+      if (mood === "swap" && !reaction.still) spin += Math.PI * 2 * t;
       if (mood === "angry") {
         bounce += 0.15 * Math.abs(Math.sin(t * 19)) * wave;
         lean += 0.22 * Math.sin(t * 31) * wave;
@@ -166,87 +154,118 @@ export function PartyPawn({
       }
     }
     g.rotation.set(flip, spin, lean);
-    g.position.y = bounce;
+    g.position.y += flood ? 0 : bounce;
   });
   return (
     <>
-      <group ref={model} visible={!frog}>
-        {children}
-        {leader && <Badge icon="👑" size={0.55} y={1.08} />}
-        {poor && (
-          <group rotation-y={Math.PI / 4}>
-            <mesh position={[0, 0.29, 0]}>
-              <cylinderGeometry args={[0.2, 0.24, 0.24, 7]} />
-              <meshStandardMaterial color="#876044" />
-            </mesh>
-            {[-1, 1].map((i) => (
-              <mesh
-                key={i}
-                position={[i * 0.123, 0.27, 0.188]}
-                rotation-z={i * 0.4}
-              >
-                <boxGeometry args={[0.11, 0.13, 0.022]} />
-                <meshBasicMaterial color={i === 1 ? "#dfbd81" : "#8195aa"} />
-              </mesh>
-            ))}
-            <group position={[0.33, 0.14, 0.29]}>
-              <Badge icon="Xin ₫" size={0.6} y={0.24} />
-            </group>
-          </group>
-        )}
-        {mood === "rich" && (
-          <>
-            <group position={[0.18, 0, 0.18]}>
-              <Badge icon="🕶️" y={0.64} size={0.52} />
-            </group>
-            <group ref={cash}>
-              {[-1, 1].map((i) => (
-                <group key={i} position-x={i * 0.45}>
-                  <Badge icon="💸" size={0.55} y={0} />
+      <group ref={rig} scale={flood ? boatScale() : 1}>
+        {flood && <FloodBoat rig={rig} color={color} animated={animated} />}
+        <group
+          position-y={flood ? 0.083 : 0}
+          rotation-y={flood ? -Math.PI / 4 : 0}
+          scale={flood ? 0.82 : 1}
+        >
+          <group ref={model} visible={!frog}>
+            {children}
+            {leader && !latest && !mood && (
+              <group name="leader-crown">
+                <Crown color={color} animated={animated} y={height + 0.09} />
+              </group>
+            )}
+            {streak && (
+              <group position-x={0.33}>
+                <Charm art="land_grab" y={0.22} size={0.32} />
+              </group>
+            )}
+            {poor && (
+              <group rotation-y={Math.PI / 4}>
+                <mesh position={[0, 0.29, 0]}>
+                  <cylinderGeometry args={[0.2, 0.24, 0.24, 7]} />
+                  <meshStandardMaterial color="#876044" />
+                </mesh>
+                {[-1, 1].map((i) => (
+                  <mesh
+                    key={i}
+                    position={[i * 0.123, 0.27, 0.188]}
+                    rotation-z={i * 0.4}
+                  >
+                    <boxGeometry args={[0.11, 0.13, 0.022]} />
+                    <meshBasicMaterial
+                      color={i === 1 ? "#dfbd81" : "#8195aa"}
+                    />
+                  </mesh>
+                ))}
+                <group position={[0.33, 0.14, 0.29]}>
+                  <Charm art="ghost" size={0.4} y={0.24} />
                 </group>
-              ))}
-            </group>
-          </>
-        )}
-        {mood && mood !== "rich" && (
-          <Badge
-            icon={mood === "cry" ? "😭" : mood === "angry" ? "😡" : "🎉"}
-            y={leader ? 1.55 : 1.1}
-            size={0.58}
-          />
-        )}
+              </group>
+            )}
+            {mood === "rich" && (
+              <>
+                <group position={[0.18, 0, 0.18]}>
+                  <Charm art="shades" y={height * 0.78} size={0.52} />
+                </group>
+                <group ref={cash}>
+                  {[-1, 1].map((i) => (
+                    <group key={i} position-x={i * 0.45}>
+                      <Charm art="coin" size={0.34} y={0} />
+                    </group>
+                  ))}
+                </group>
+              </>
+            )}
+            {mood && mood !== "rich" && (
+              <Charm
+                art={
+                  mood === "bonus"
+                    ? "coin"
+                    : mood === "fine"
+                      ? "angry"
+                      : mood === "cry"
+                        ? "tears"
+                        : mood === "angry"
+                          ? "angry"
+                          : "spark"
+                }
+                y={height + 0.28}
+                size={0.58}
+              />
+            )}
+          </group>
+        </group>
       </group>
       {stars > 0 && (
         <group position-x={-0.55}>
           <Pursuit />
-          {stars >= 5 && <Badge icon="🚁" y={1.25} size={0.65} />}
+          {stars >= 5 && <Charm art="heli" y={1.25} size={0.65} />}
         </group>
       )}
-      {flood && (
-        <group position-y={0.035}>
-          <mesh scale={[0.64, 0.12, 0.29]}>
-            <sphereGeometry args={[1, 14, 8]} />
-            <meshStandardMaterial color="#b9652c" />
-          </mesh>
-          <mesh position-y={0.05} scale={[0.6, 0.07, 0.25]}>
-            <sphereGeometry args={[1, 14, 8]} />
-            <meshStandardMaterial color="#ffcf75" />
-          </mesh>
-        </group>
-      )}
-      {hits.map((hit, i) => (
-        <Impact key={`${hit.kind}-${hit.at}`} hit={hit} slot={i % 3} />
+      {hits.map((hit) => (
+        <Impact
+          key={`${hit.kind}-${hit.at}`}
+          hit={hit}
+          height={height}
+          show={latest === hit && !mood}
+        />
       ))}
     </>
   );
 }
-function Impact({ hit, slot }: { hit: PartyImpact; slot: number }) {
+function Impact({
+  hit,
+  height,
+  show,
+}: {
+  hit: PartyImpact;
+  height: number;
+  show: boolean;
+}) {
   const { kind: k } = hit;
   const orbit = useRef<THREE.Group>(null);
   const burst = useRef<THREE.InstancedMesh>(null);
   const badge = useRef<THREE.Group>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const [icon, a, b] = impacts[k];
+  const [, a, b] = impacts[k];
   const gift = k === "kiss" || k === "beer" || k === "flowers";
   const splash = k === "water" || k === "egg" || k === "tomato";
   const hard = k === "bomb" || k === "brick" || k === "slipper";
@@ -264,8 +283,7 @@ function Impact({ hit, slot }: { hit: PartyImpact; slot: number }) {
     if (orbit.current) orbit.current.rotation.y = t * 4;
     if (badge.current) {
       const p = (t * 1000) / partyDuration(k);
-      badge.current.position.y =
-        (gift ? 0.33 * t : 0.045 * Math.sin(t * 8)) + slot * 0.21;
+      badge.current.position.y = gift ? 0.33 * t : 0.045 * Math.sin(t * 8);
       badge.current.scale.setScalar(
         hit.reduced ? 1 : Math.min(1, 0.45 + t * 6, Math.max(0, (1 - p) * 7)),
       );
@@ -315,7 +333,7 @@ function Impact({ hit, slot }: { hit: PartyImpact; slot: number }) {
           <meshBasicMaterial toneMapped={false} />
         </instancedMesh>
       )}
-      {k === "frog" && <Badge icon="🐸" y={0.31} />}
+      {k === "frog" && <Charm art="frog" size={0.7} y={0.31} />}
       {k === "ice" && (
         <mesh position-y={0.35}>
           <boxGeometry args={[0.68, 0.83, 0.68]} />
@@ -364,7 +382,7 @@ function Impact({ hit, slot }: { hit: PartyImpact; slot: number }) {
               ]}
             >
               {k === "chickens" ? (
-                <Badge icon="🐔" size={0.34} y={0.06} />
+                <Charm art="chickens" size={0.34} y={0.06} />
               ) : (
                 <mesh position-y={i * 0.1}>
                   <sphereGeometry args={[0.25, 10, 8]} />
@@ -380,11 +398,16 @@ function Impact({ hit, slot }: { hit: PartyImpact; slot: number }) {
           ))}
         </group>
       )}
-      {k && k !== "frog" && k !== "chickens" && (
-        <group ref={badge}>
-          <Badge icon={icon} y={0.93} size={0.58} />
-        </group>
-      )}
+      {show && !hit.reduced && <PrankProp hit={hit} height={height} />}
+      {show &&
+        (hit.reduced ||
+          !["rocket", "bees", "ufo", "pit", "buffalo", "magnet"].includes(k)) &&
+        k !== "frog" &&
+        k !== "chickens" && (
+          <group ref={badge}>
+            <Charm art={impactArt(k)} y={height + 0.27} size={0.51} />
+          </group>
+        )}
     </>
   );
 }

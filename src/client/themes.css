@@ -234,3 +234,26 @@
     max-height: 98dvh;
   }
 }
+
+.room-scenery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.room-scenery .theme-choice {
+  min-width: 0;
+  margin: 0;
+  padding: 3px 6px;
+  gap: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.room-scenery :is(select, strong) {
+  padding: 6px 4px;
+  max-width: 62%;
+}
+.room-scenery .theme-choice select {
+  flex: 0 0 136px;
+  max-width: 74%;
+}

@@ -8,6 +8,7 @@ import {
   applyTimeout,
   armedShield,
   botAction,
+  CHOICE_CARDS,
   chanceDeck,
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -16,6 +17,7 @@ import {
   type GameState,
   getPlayer,
   getProperty,
+  HOUSE_PRANKS,
   islandTurnsRemaining,
   landPrice,
   legalActions,
@@ -37,6 +39,10 @@ import {
   WORLD_EVENTS,
   worldEventTurnsRemaining,
 } from "./index.js";
+
+function legacySale(state: GameState): GameState {
+  return { ...state, config: { ...state.config, auctions: true } };
+}
 
 function game(enabled = true, players = 2) {
   return createGame(
@@ -174,7 +180,10 @@ describe("market rules", () => {
       const base = position(game(), 30),
         seat = base.activeSeat;
       const state = act(base, { type });
-      expect(legalActions(state, seat)).toEqual([roll]);
+      expect(legalActions(state, seat)).toEqual([
+        roll,
+        { type: "DeclareBankruptcy" },
+      ]);
       expect(state.pending).toEqual(base.pending);
       expect(netWorth(state, seat) - netWorth(base, seat)).toBe(
         type === "Deposit" ? 0 : -15000,
@@ -189,7 +198,7 @@ describe("market rules", () => {
     },
   );
   it("rotates bids, skips passes and charges only the winner", () => {
-    const start = game(true, 4);
+    const start = legacySale(game(true, 4));
     let state = act(act(start, roll), pass);
     const original = landPrice(start, 3);
     const [, b, c, d] = start.turnOrder;
@@ -216,7 +225,7 @@ describe("market rules", () => {
     expect(state.pending).toMatchObject({ kind: "roll", seat: b });
   });
   it("closes an auction without charging anyone when both time out", () => {
-    let state = act(act(game(), roll), pass);
+    let state = act(act(legacySale(game()), roll), pass);
     for (let i = 0; i < 2; i++)
       state = applyTimeout(state, { now: state.pending?.deadline ?? 0 }).state;
     expect(state.pending?.kind).toBe("roll");
@@ -275,6 +284,70 @@ function finish(state: GameState, entropy: number[]) {
   );
 }
 describe("whole board calendar", () => {
+  it.each([10, 20])(
+    "celebrates round %i once, with a second draw for last place",
+    (round) => {
+      const start = game(true, 4);
+      const base = {
+        ...start,
+        round: round - 1,
+        nextEventRound: round + 2,
+        config: { ...start.config, tetGala: true, partyRules: true },
+        players: start.players.map((p) =>
+          p.seat === start.turnOrder[0] ? { ...p, cash: 100_000 } : p,
+        ),
+      };
+      const result = finish(base, [0, 5, 1, 2, 3]);
+      expect(result.worldEvent).toMatchObject({ midnight: true, kind: "tet" });
+      expect(result.worldEvent?.transfers.map((row) => row.amount)).toEqual([
+        150000, 70000, 90000, 110000,
+      ]);
+      expect(result.nextEventRound).toBe(round + 2);
+      expect(finish(result, []).worldEvent).toBeNull();
+      for (const config of [
+        { ...base.config, vietnamEvents: false },
+        { ...base.config, tetGala: false },
+      ])
+        expect(finish({ ...base, config }, []).worldEvent).toBeNull();
+    },
+  );
+  it("counts awards from public events, including only successful pranks", () => {
+    const start = game();
+    const state = toPublic({
+      ...start,
+      config: { ...start.config, tetGala: true },
+    });
+    const paid = applyEvent(state, {
+      type: "RentPaid",
+      seat: 0,
+      owner: 1,
+      tile: 1,
+      amount: 50000,
+    });
+    const jailed = applyEvent(paid, {
+      type: "SentToIsland",
+      seat: 0,
+      reason: "tile",
+    });
+    const pranked = applyEvent(jailed, {
+      type: "PlayerDebuffed",
+      seat: 1,
+      by: 0,
+      skipNextTurn: true,
+    });
+    const lucky = applyEvent(pranked, {
+      type: "CardDrawn",
+      seat: 0,
+      card: "Windfall",
+      kept: false,
+    });
+    expect(lucky.players[0]).toMatchObject({
+      rentSpent: 50000,
+      jailVisits: 1,
+      pranksLanded: 1,
+      luckyDraws: 1,
+    });
+  });
   it.each(WORLD_EVENTS)("applies %s for exactly one round", (kind) => {
     const start = game(true, 4);
     expect(start.nextEventRound).toBeGreaterThanOrEqual(4);
@@ -393,8 +466,28 @@ describe("quick auctions", () => {
       { now: 0 },
     ).state;
   }
+  it.each(["pass", "timeout"])(
+    "leaves land available after %s even with a stale lobby setting",
+    (mode) => {
+      const start = quick({ auctions: true });
+      const buy = act(start, roll);
+      expect(buy.pending?.kind).toBe("buy");
+      const end =
+        mode === "pass"
+          ? act(buy, pass)
+          : applyTimeout(buy, { now: buy.pending?.deadline ?? 0 }).state;
+      expect(end.pending).toMatchObject({
+        kind: "roll",
+        seat: start.turnOrder[1],
+      });
+      expect(getProperty(end, 3)?.owner).toBeNull();
+      expect(end.players.map((p) => p.cash)).toEqual(
+        start.players.map((p) => p.cash),
+      );
+    },
+  );
   it("keeps the player who declined out of the sale", () => {
-    const start = quick();
+    const start = legacySale(quick());
     let state = act(act(start, roll), pass);
     const [a, b, c, d] = start.turnOrder;
     expect(state.pending).toMatchObject({ kind: "auction", seat: b });
@@ -406,7 +499,7 @@ describe("quick auctions", () => {
     expect(a).toBe(start.activeSeat);
   });
   it("stops bidding at 110% of the land price", () => {
-    const start = quick();
+    const start = legacySale(quick());
     let state = act(act(start, roll), pass);
     const base = landPrice(state, 3);
     let bids = 0;
@@ -434,7 +527,7 @@ describe("quick auctions", () => {
     );
   });
   it("skips the sale when nobody else can pay the opening price", () => {
-    const start = quick();
+    const start = legacySale(quick());
     const poor = {
       ...start,
       players: start.players.map((p) =>
@@ -451,7 +544,7 @@ describe("quick auctions", () => {
     expect(getProperty(state, 3)?.owner).toBeNull();
   });
   it("keeps the original sale for rooms without the quick rule", () => {
-    const start = game();
+    const start = legacySale(game());
     const state = act(act(start, roll), pass);
     if (state.pending?.kind !== "auction") throw new Error("Missing sale");
     expect(state.pending.queue).toContain(start.activeSeat);
@@ -730,6 +823,46 @@ describe("troll skill cards", () => {
     ).state;
   }
 
+  it("Ghost Offering charges one shared fee and is consumed once on rent", () => {
+    const base = trollSetup([4, 4, 4, 4]);
+    const seat = base.activeSeat,
+      owner = base.turnOrder[1];
+    const s = {
+      ...base,
+      players: base.players.map((p) =>
+        p.seat === owner ? { ...p, properties: [3] } : p,
+      ),
+      properties: base.properties.map((p) =>
+        p.tile === 3 ? { ...p, owner, level: 2 as const } : p,
+      ),
+    };
+    const use = applyAction(s, seat, { type: "UseSkill" }, { now: 0 });
+    if (!use.ok) throw Error(use.error.message);
+    expect(use.events.filter((e) => e.type === "SkillUsed")).toHaveLength(1);
+    const payments = use.events.filter((e) => e.type === "MoneyTransferred");
+    expect(payments.map((e) => e.to).sort()).toEqual(
+      base.turnOrder.filter((x) => x !== seat).sort(),
+    );
+    expect(getPlayer(s, seat).cash - getPlayer(use.state, seat).cash).toBe(
+      30000,
+    );
+    expect(
+      applyAction(use.state, seat, { type: "UseSkill" }, { now: 1 }).ok,
+    ).toBe(false);
+    const rent = propertyRent(use.state, 3);
+    const roll = applyAction(
+      use.state,
+      seat,
+      { type: "Roll" },
+      { now: 2, dice: [1, 2] },
+    );
+    if (!roll.ok) throw Error(roll.error.message);
+    expect(
+      roll.events.filter((e) => e.type === "RentPaid").map((e) => e.amount),
+    ).toEqual([skillRentRelief(use.state, seat, rent)]);
+    expect(armedShield(roll.state, seat)).toBeNull();
+    expect(skillRentRelief(roll.state, seat, rent)).toBe(rent);
+  });
   it("runs all 12 troll cards and preserves cooldowns and money conservation", () => {
     for (let s = 0; s < 12; s++) {
       let state = trollSetup([s, 1, 2, 3]);
@@ -965,6 +1098,68 @@ describe("troll skill cards", () => {
     const others = (state: GameState) =>
       state.turnOrder.filter((s) => s !== state.activeSeat);
 
+    it.each([12, 13, 14])(
+      "checks target protection, cooldown and balance for prank %i",
+      (card) => {
+        const base = aimed([card, card, card]);
+        const seat = base.activeSeat;
+        const [target, other] = others(base);
+        const s = edit(
+          { ...base, config: { ...base.config, housePranks: true } },
+          (id) => ({ cash: id === target ? 2200000 : 2000000 }),
+        );
+        expect(skillTargets(base, seat)).toEqual([]);
+        expect(skillTargets(s, seat)).toContain(target);
+        if (card === 12) expect(skillTargets(s, seat)).not.toContain(other);
+        const res = applyAction(
+          s,
+          seat,
+          { type: "UseSkill", target },
+          { now: 1 },
+        );
+        if (!res.ok) throw Error(res.error.message);
+        const st = res.state;
+        expect(getPlayer(st, seat).skillReadyRound).toBe(
+          st.round + (card === 13 ? 5 : 4),
+        );
+        expect(getPlayer(st, seat).cash + getPlayer(st, target).cash).toBe(
+          4200000,
+        );
+        expect(Math.abs(getPlayer(st, seat).cash - 2000000)).toBe(
+          card === 12 ? 25000 : card === 13 ? 30000 : 0,
+        );
+        expect(
+          skillTargets({ ...st, round: st.round + 1 }, other, 13),
+        ).not.toContain(target);
+        expect(
+          skillTargets({ ...st, round: st.round + 2 }, other, 13),
+        ).toContain(target);
+        if (card === 14) {
+          expect(
+            skillTargets({ ...st, round: st.round + 2 }, other, 5),
+          ).not.toContain(target);
+          const roll = applyAction(
+            {
+              ...st,
+              activeSeat: target,
+              pending: { kind: "roll", seat: target, deadline: 99999 },
+            },
+            target,
+            { type: "Roll" },
+            { now: 2, dice: [1, 2] },
+          );
+          if (!roll.ok) throw Error(roll.error.message);
+          expect(roll.events).toContainEqual(
+            expect.objectContaining({
+              type: "PlayerMoved",
+              seat: target,
+              steps: 4,
+            }),
+          );
+          expect(getPlayer(roll.state, target).rollPenalty).toBe(0);
+        }
+      },
+    );
     it("offers one move per opponent and rejects a missing or wrong target", () => {
       for (const card of [0, 5, 6, 8, 9]) {
         const caster = aimed([card, 1, 2, 3], (s) =>
@@ -1166,7 +1361,10 @@ describe("troll skill cards", () => {
       });
     });
     const drawCard = (
-      card: (typeof TROLL_CHANCE_CARDS)[number],
+      card:
+        | (typeof CHOICE_CARDS)[number]
+        | (typeof TROLL_CHANCE_CARDS)[number]
+        | (typeof HOUSE_PRANKS)[number],
       overrides?: (state: GameState) => GameState,
     ) => {
       const base = createGame(
@@ -1201,7 +1399,7 @@ describe("troll skill cards", () => {
       );
       if (!res.ok)
         throw new Error(`Roll failed for ${card}: ${res.error.message}`);
-      return { ...res, drawer: seeded.activeSeat };
+      return { ...res, drawer: seeded.activeSeat, before: seeded };
     };
 
     const totalMoney = (state: GameState) =>
@@ -1221,6 +1419,189 @@ describe("troll skill cards", () => {
       expect(withTroll.length).toBe(56);
     });
 
+    it("preserves old decks and adds house and choice cards for new games", () => {
+      const config = {
+        ...DEFAULT_GAME_CONFIG,
+        trollChance: true,
+        housePranks: true,
+      };
+      const base = createGame(
+        config,
+        [
+          { playerId: "a", name: "An", control: "human" },
+          { playerId: "b", name: "Bao", control: "human" },
+        ],
+        7,
+        { now: 0 },
+      ).state;
+      for (const card of [...HOUSE_PRANKS, ...CHOICE_CARDS]) {
+        expect(base.deck.filter((c) => c === card)).toHaveLength(1);
+        expect(chanceDeck({ ...config, housePranks: undefined })).not.toContain(
+          card,
+        );
+      }
+    });
+    for (const card of CHOICE_CARDS) {
+      it(
+        card + " accepts only valid choices and resolves the selected tile",
+        () => {
+          const { state, drawer, before } = drawCard(card, (s) => {
+            const owner =
+              card === "Dog Chase" || card === "Cash on Delivery"
+                ? s.turnOrder[1]
+                : s.activeSeat;
+            return {
+              ...s,
+              players: s.players.map((p) =>
+                p.seat === owner ? { ...p, properties: [1, 3] } : p,
+              ),
+              properties: s.properties.map((p) =>
+                [1, 3].includes(p.tile)
+                  ? { ...p, owner, level: 2 as const }
+                  : p,
+              ),
+            };
+          });
+          expect(state.pending).toMatchObject({ kind: "card-target", card });
+          const target = card === "Land Tour" ? 2 : 3;
+          const choose = (tile: number) =>
+            applyAction(
+              state,
+              drawer,
+              { type: "ChooseTarget", tile },
+              { now: 2 },
+            );
+          expect(choose(card === "Land Tour" ? 1 : 2).ok).toBe(false);
+          const result = choose(target);
+          if (!result.ok) throw Error(result.error.message);
+          const other = state.turnOrder[1];
+          if (card === "Raise Road")
+            expect(getProperty(result.state, 3)?.roadblock).toBe(true);
+          if (card === "Land Tour")
+            expect(result.state.pending).toMatchObject({
+              kind: "buy",
+              tile: 2,
+            });
+          if (card === "Film Crew")
+            expect(result.events).toContainEqual(
+              expect.objectContaining({
+                type: "MoneyTransferred",
+                amount: 110000,
+                to: drawer,
+              }),
+            );
+          if (card === "Cash on Delivery")
+            expect(result.events).toContainEqual(
+              expect.objectContaining({
+                type: "MoneyTransferred",
+                amount: 60000,
+                to: drawer,
+                from: other,
+              }),
+            );
+          if (card === "Dog Chase")
+            expect(result.events).toContainEqual(
+              expect.objectContaining({
+                type: "PlayerMoved",
+                seat: other,
+                steps: -3,
+              }),
+            );
+          expect(totalMoney(result.state)).toBe(totalMoney(before));
+        },
+      );
+    }
+    it.each([0, 2])(
+      "stops before the barrier from %i and pays rent only after moving",
+      (position) => {
+        const { before: s, drawer } = drawCard("Raise Road");
+        const other = s.turnOrder[1];
+        const state = {
+          ...s,
+          players: s.players.map((p) =>
+            p.seat === drawer
+              ? { ...p, position }
+              : p.seat === other
+                ? { ...p, properties: [2, 3] }
+                : p,
+          ),
+          properties: s.properties.map((p) =>
+            p.tile === 2
+              ? { ...p, owner: other }
+              : p.tile === 3
+                ? { ...p, owner: other, roadblock: true as const }
+                : p,
+          ),
+        };
+        const result = applyAction(
+          state,
+          drawer,
+          { type: "Roll" },
+          { now: 1, dice: [1, 3] },
+        );
+        if (!result.ok) throw Error(result.error.message);
+        expect(getPlayer(result.state, drawer).position).toBe(2);
+        expect(getProperty(result.state, 3)?.roadblock).toBeUndefined();
+        expect(getProperty(result.state, 3)?.owner).toBe(other);
+        expect(
+          result.events.filter((e) => e.type === "RentPaid").map((e) => e.tile),
+        ).toEqual(position === 0 ? [2] : []);
+      },
+    );
+    for (const card of HOUSE_PRANKS) {
+      it(card + " pays the drawer instead if no city qualifies", () => {
+        const { events, drawer } = drawCard(card);
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: "MoneyTransferred",
+            to: drawer,
+            reason: card,
+            amount: 50000,
+          }),
+        );
+      });
+      it(card + " changes one eligible city and conserves money", () => {
+        const { state, events, drawer, before } = drawCard(card, (s) => {
+          const seat = card === "Wrong Address" ? s.turnOrder[1] : s.activeSeat;
+          return {
+            ...s,
+            players: s.players.map((p) =>
+              p.seat === seat ? { ...p, laps: 1, properties: [1, 3] } : p,
+            ),
+            properties: s.properties.map((p) =>
+              p.tile === 1 || p.tile === 3
+                ? {
+                    ...p,
+                    owner: seat,
+                    level: p.tile === 1 ? (2 as const) : (0 as const),
+                  }
+                : p,
+            ),
+          };
+        });
+        const sale = card === "Bubble Tea Roof";
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: sale ? "PropertyDowngraded" : "PropertyUpgraded",
+            tile: sale ? 1 : 3,
+            level: 1,
+          }),
+        );
+        expect(getProperty(state, sale ? 1 : 3)?.level).toBe(1);
+        expect(getProperty(state, 3)?.owner).toBe(
+          card === "Wrong Address" ? state.turnOrder[1] : drawer,
+        );
+        if (sale)
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              type: "MoneyTransferred",
+              amount: 120000,
+              to: drawer,
+            }),
+          );
+        expect(totalMoney(state)).toBe(totalMoney(before));
+      });
+    }
     it("resolves cash, movement, and status troll Chance cards with money conservation", () => {
       // Milk Tea Mistake: -60k
       const milk = drawCard("Milk Tea Mistake");

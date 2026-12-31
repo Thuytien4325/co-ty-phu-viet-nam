@@ -129,10 +129,11 @@ export function frameBoard(
     ? THREE.MathUtils.clamp(requestedZoom, BOARD_ZOOM.min, BOARD_ZOOM.max)
     : BOARD_ZOOM.default;
   camera.updateMatrixWorld();
+  const verticalGap = width > height && height <= 320 ? 6 : 10;
   const insets = preview
     ? { top: height * 0.03, bottom: height * 0.03, side: width * 0.03 }
     : width <= 1050
-      ? { top: 10, bottom: 10, side: width * 0.018 }
+      ? { top: verticalGap, bottom: verticalGap, side: width * 0.018 }
       : {
           top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
           bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),

@@ -74,15 +74,6 @@
   border-radius: 18px;
   animation: race-run ease-in-out both;
 }
-.party-water {
-  position: absolute;
-  bottom: 0;
-  width: 110%;
-  padding: 4vh 0;
-  background: linear-gradient(transparent, #31c9e8ab);
-  text-align: center;
-  animation: surge 1.5s infinite alternate;
-}
 @keyframes race-run {
   from {
     left: 0;
@@ -90,11 +81,6 @@
   to {
     left: 94%;
     transform: translateX(-100%);
-  }
-}
-@keyframes surge {
-  to {
-    transform: translate(-10%, 20%);
   }
 }
 @keyframes parade {
@@ -143,5 +129,68 @@
   }
   to {
     transform: scale(0) rotate(1440deg);
+  }
+}
+
+.event-art {
+  width: 1.1em;
+  height: 1.1em;
+  object-fit: contain;
+  flex: none;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.event-chip summary .event-art {
+  width: 1.65em;
+  height: 1.65em;
+}
+.event-chip .event-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.event-heading .event-art {
+  font-size: 27px;
+}
+.event-chip[data-event="victory"] summary {
+  color: #fff9e2;
+  background: linear-gradient(145deg, #d92b36, #9d102c);
+  border-color: #ffdb74;
+  box-shadow:
+    0 2px 0 #721529,
+    0 4px 10px #62072225;
+}
+.event-chip[data-event="victory"] > div {
+  background:
+    radial-gradient(ellipse at top right, #ffeab0, transparent 65%), #fff9ea;
+  border-color: #ffc459;
+  color: #90192b;
+}
+.party-show .event-art {
+  filter: drop-shadow(0 1px 1px #fff9d9);
+  display: inline-block;
+}
+.party-show {
+  font-size: clamp(27px, 4.6vmin, 46px);
+}
+.party-show i .event-art {
+  animation: ride-hop 0.55s ease-in-out 10 alternate;
+}
+@keyframes ride-hop {
+  to {
+    transform: translateY(-4px) rotate(-6deg);
+  }
+}
+@media (max-width: 700px) {
+  .party-show i:nth-of-type(n + 5),
+  .party-show em:nth-of-type(even) {
+    display: none;
+  }
+  .party-show i {
+    offset-path: polygon(50% 26%, 91% 50%, 50% 74%, 9% 50%);
+  }
+  .party-track {
+    left: 8%;
+    width: 84%;
   }
 }
