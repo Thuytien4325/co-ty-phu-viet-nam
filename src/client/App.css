@@ -2903,7 +2903,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   .tool-drawer--journal {
     top: auto;
     left: 12px;
-    bottom: 110px;
+    bottom: 122px;
   }
   .lobby-shell .topbar {
     height: 60px;
@@ -5200,5 +5200,37 @@ dialog .world-notice {
   }
   .lobby-shell .room-lobby {
     margin-block: 4px 12px;
+  }
+}
+
+@media (min-width: 1051px) {
+  .welcome-quick-settings {
+    padding: 6px 14px;
+  }
+  .welcome-quick-settings .welcome-setup-title {
+    margin-bottom: 4px;
+  }
+  .welcome-quick-settings .room-weather-choice {
+    margin-bottom: 5px;
+  }
+  .welcome-quick-settings .room-weather-choice label {
+    min-height: 32px;
+    padding: 4px 7px;
+  }
+}
+
+/* Reserve space for the multi-sale tray while prices are projected on the board. */
+@media (min-width: 1051px) and (min-height: 600px) {
+  .game-shell:has(.contextual-action[data-sale="true"]) .board-stage {
+    top: 45px;
+    bottom: 130px;
+    height: auto;
+  }
+  .game-shell .contextual-action[data-sale="true"] {
+    bottom: 12px;
+    width: min(720px, calc(100vw - 560px));
+  }
+  .game-shell .decision-sale .sale-confirmation {
+    flex-shrink: 0;
   }
 }

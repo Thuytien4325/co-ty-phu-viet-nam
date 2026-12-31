@@ -288,9 +288,20 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
   };
 }
 
+const frozenPages = new WeakSet<Page>();
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "Menu pause", exact: true }).click();
-  await page.getByRole("button", { name: "Réglages", exact: true }).click();
+  const gear = page.getByRole("button", { name: "Réglages", exact: true });
+  // The lazy dialog needs a frame to commit even when the probe clock is paused.
+  if (frozenPages.has(page))
+    await expect
+      .poll(async () => {
+        if (await gear.isVisible()) return true;
+        await page.clock.runFor(50);
+        return gear.isVisible();
+      })
+      .toBe(true);
+  await gear.click();
   await expect(
     page.getByRole("tab", { name: "Vidéo", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -302,6 +313,7 @@ async function freezeClock(page: Page) {
     const now = await page.evaluate(() => Date.now());
     try {
       await page.clock.pauseAt(now + 1000);
+      frozenPages.add(page);
       return;
     } catch (error) {
       if (attempt >= 4) throw error;
@@ -421,7 +433,6 @@ test("the match network button opens Debug directly without requesting a multipl
   const match = await enterMatch(page, {
     roomDiagnostics: () => FRANKFURT_ROOM,
   });
-  await freezeClock(page);
   const badge = page.locator(".match-network");
   await expect(badge).toHaveAccessibleName("Débogage réseau");
   await badge.press("Enter");
@@ -429,6 +440,7 @@ test("the match network button opens Debug directly without requesting a multipl
   await expect(
     modal.getByRole("tab", { name: "Débogage", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await freezeClock(page);
   await expectSharedPing(modal.locator(".pause-debug"), "FRA");
   // Debug is active on mount; development StrictMode may mount it twice.
   await expect.poll(() => match.metadataRequests()).toBeGreaterThanOrEqual(1);

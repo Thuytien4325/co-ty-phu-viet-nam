@@ -88,7 +88,8 @@ function saleGame(allProperties = false, reference = false): GameState {
         .filter((property) => property.owner === 0)
         .map((property) => property.tile),
       creditor: 1,
-      deadline: now + 60_000,
+      // This fixture exercises manual sales across repeated 4K resizes.
+      deadline: now + 180_000,
     },
     resolutionQueue: [{ kind: "finish" }],
   };
@@ -236,7 +237,7 @@ test("off-turn debtor selects highlighted cities on the board before confirming 
   const confirm = page.locator(".sale-confirm");
   await expect(confirm).toBeDisabled();
   await expect(page.locator(".sale-selection")).toContainText(
-    "Choisissez une ville",
+    "Sélectionnez un ou plusieurs biens",
   );
   await expect(page.locator(".decision-popup[open]")).toHaveCount(0);
   await expect(page.locator(".decision-sale select")).toHaveCount(0);
@@ -272,7 +273,11 @@ test("off-turn debtor selects highlighted cities on the board before confirming 
   await page.keyboard.press("Enter");
   await expect(quote(page, 11)).toBeFocused();
   await expect(quote(page, 11)).toHaveAttribute("aria-pressed", "true");
+  await expect(quote(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(confirm).toContainText("Vendre 2 biens");
+  await quote(page, 1).click();
   await expect(quote(page, 1)).toHaveAttribute("aria-pressed", "false");
+  await quote(page, 11).focus();
   await expect(page.locator(".sale-selection")).toContainText("Rome");
   await expect(page.locator(".sale-ledger")).toContainText("260 k");
   // A nonmodal sale keeps keyboard navigation on the board and its tools.
@@ -280,7 +285,8 @@ test("off-turn debtor selects highlighted cities on the board before confirming 
   await expect(quote(page, 25)).toBeFocused();
   await page.keyboard.press("Space");
   await expect(quote(page, 25)).toHaveAttribute("aria-pressed", "true");
-  await quote(page, 11).click();
+  await quote(page, 25).click();
+  await expect(confirm).toContainText("Vendre · 660 k");
 
   for (const size of [
     { width: 1280, height: 720 },
@@ -395,7 +401,7 @@ test.describe("standard animation playback", () => {
     await expect(page.locator(".sale-tile-quote")).toHaveCount(2);
     await expect(page.locator(".decision-sale")).toBeVisible();
     await expect(page.locator(".sale-selection")).toContainText(
-      "Choisissez une ville",
+      "Sélectionnez un ou plusieurs biens",
     );
     await expect(confirm).toBeDisabled();
     await expect(page.locator(".sale-ledger")).toContainText("190 k");
@@ -491,6 +497,13 @@ test("every city and resort sale quote remains clickable at each desktop size", 
     await page.screenshot({
       path: `.local/verification/sale-all-properties-${size.width}.png`,
     });
+    await page
+      .locator(".decision-sale")
+      .getByRole("button", { name: "Effacer", exact: true })
+      .click();
+    await expect(
+      page.locator('.sale-tile-quote[aria-pressed="true"]'),
+    ).toHaveCount(0);
   }
   expect(room.intents).toHaveLength(0);
   expect(room.errors).toEqual([]);
@@ -558,6 +571,13 @@ test("combined country and reference sale targets stay usable through 4K", async
     await page.screenshot({
       path: `.local/verification/combined-reference-sale-${size.width}.png`,
     });
+    await page
+      .locator(".decision-sale")
+      .getByRole("button", { name: "Effacer", exact: true })
+      .click();
+    await expect(
+      page.locator('.sale-tile-quote[aria-pressed="true"]'),
+    ).toHaveCount(0);
   }
   expect(room.intents).toHaveLength(0);
   expect(room.errors).toEqual([]);

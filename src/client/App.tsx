@@ -232,7 +232,7 @@ class SceneBoundary extends Component<
 // failure reaches the outer boundary, which keeps the playable board available.
 function BoardScene(props: ComponentProps<typeof LazyBoard>) {
   const [light, setLight] = useState(false);
-  if (light || props.lowGraphics) return <LazyBoard {...props} lowGraphics />;
+  if (light) return <LazyBoard {...props} lowGraphics />;
   return (
     <SceneBoundary
       onError={() => setLight(true)}

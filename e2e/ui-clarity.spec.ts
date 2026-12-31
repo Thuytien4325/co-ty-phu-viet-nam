@@ -1,5 +1,5 @@
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { ruleEconomy } from "../src/shared/board/index.js";
+import { getTile, ruleEconomy } from "../src/shared/board/index.js";
 import {
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -992,6 +992,8 @@ test("own and opponent cards and taxes keep readable holds and cancel on recover
     document.dispatchEvent(new Event("visibilitychange")),
   );
   await expect(page.locator(".chance-dialog")).toHaveCount(0);
+  // Timing assertions are complete. Let React reveal the lazy pause menu.
+  await page.clock.resume();
   await page.getByRole("button", { name: "Menu pause", exact: true }).click();
   await page.getByRole("button", { name: "Réglages", exact: true }).click();
   await page
@@ -1022,7 +1024,9 @@ test("rent locks stay in one row clear of chat", async ({ page }) => {
     2_000_000,
     (state) => {
       const tiles = state.properties
-        .filter((p) => p.tile !== 1)
+        .filter(
+          (p) => p.tile !== 1 && getTile(p.tile, state.config)?.kind === "city",
+        )
         .slice(0, 10)
         .map((p) => p.tile);
       return {

@@ -188,7 +188,12 @@ test("Enter joins the normalized invitation once, trims the nickname, and never 
   expect(requests).toEqual([
     {
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Invited player", look: 4, glbId: null },
+      body: {
+        name: "Invited player",
+        look: 4,
+        glbId: null,
+        houseStyle: "auto",
+      },
     },
   ]);
   await expect.poll(() => room.connections.length).toBe(1);
@@ -255,7 +260,7 @@ test("failed invitation joins retain the nickname and target and allow retry", a
   expect(requests).toEqual(
     Array.from({ length: responses.length + 1 }, () => ({
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Retry guest", look: 4, glbId: null },
+      body: { name: "Retry guest", look: 4, glbId: null, houseStyle: "auto" },
     })),
   );
 });
