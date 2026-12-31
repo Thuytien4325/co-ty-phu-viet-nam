@@ -712,10 +712,13 @@ test("Cloudflare HTTP ping refreshes every five seconds throughout a visible onl
 }) => {
   await page.addInitScript(() => {
     const originalFetch = window.fetch.bind(window);
+    let starts = 0;
     let aborts = 0;
     window.fetch = (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.includes("/connection-probe.txt")) {
+        starts += 1;
+        document.documentElement.dataset.debugPingStarts = String(starts);
         init?.signal?.addEventListener(
           "abort",
           () => {
@@ -741,7 +744,11 @@ test("Cloudflare HTTP ping refreshes every five seconds throughout a visible onl
   const badge = page.locator(".match-network");
   await expect(badge).toHaveText(/^FRA · \d+ ms$/);
   await freezeClock(page);
-  const initialRequests = requests;
+  // pauseAt may start a probe before the Playwright route sees it.
+  const initialRequests = await page.evaluate(() =>
+    Number(document.documentElement.dataset.debugPingStarts),
+  );
+  await expect.poll(() => requests).toBe(initialRequests);
   await completeProbe(page, () => page.clock.runFor(5000));
   await expect.poll(() => requests).toBe(initialRequests + 1);
   await expect(badge).toHaveText(/^FRA · \d+ ms$/);

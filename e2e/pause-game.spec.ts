@@ -539,6 +539,8 @@ test("each local human must accept, and a unanimous paused snapshot survives rel
   browser,
   request,
 }) => {
+  // Two WebGL clients and a full reload share the same CI runner.
+  test.setTimeout(180_000);
   const hostCredentials = await createRoom(request);
   const guestCredentials = await joinRoom(
     request,
