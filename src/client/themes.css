@@ -253,3 +253,7 @@
   padding: 6px 4px;
   max-width: 62%;
 }
+.room-scenery .theme-choice select {
+  flex: 0 0 136px;
+  max-width: 74%;
+}
